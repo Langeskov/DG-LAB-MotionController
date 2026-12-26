@@ -93,7 +93,7 @@ fun EmergencyScreen(
             bottomText = strings.emergencyBorderBottom,
             reduceMotion = reduceMotion,
             collapse = if (released) 1f else 0f,
-            collapseDurationMs = if (released) 240 else 520,
+            collapseDurationMs = 520,
             backgroundColor = backgroundColor,
         ) {
             if (!released) {

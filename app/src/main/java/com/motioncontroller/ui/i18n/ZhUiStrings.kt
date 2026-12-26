@@ -612,12 +612,12 @@ object ZhUiStrings : UiStrings {
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     override val lockScreenPanelTitle = "锁屏快捷控制"
     override val lockScreenPanelNote =
-        "锁屏仅显示状态并提供停止类快捷操作；启动、复位、强度与波形调整仍需解锁进入应用。" +
-            "通知权限或通知渠道被关闭、限制时，锁屏通知与按钮可能不可见。"
+        "锁屏通知和快捷操作由 Android/厂商 SystemUI 决定。Redmi K90 / HyperOS 4.0 实测：允许通知显示后仍只有只读卡片，" +
+            "没有 STOP/E-STOP 按钮；请解锁进入应用操作。启动、复位、强度及波形调整也必须解锁。"
     override val lockScreenPermissionLabel = "通知权限"
     override val lockScreenChannelLabel = "通知渠道"
     override val lockScreenTileLabel = "快速设置磁贴"
-    override val lockScreenStatusReady = "已就绪"
+    override val lockScreenStatusReady = "配置正常"
     override val lockScreenStatusNeedsAttention = "需处理"
     override val lockScreenStatusPermissionMissing = "未授权（锁屏通知不可见）"
     override val lockScreenStatusNotificationsOff = "通知已关闭（请在系统设置中开启）"
@@ -625,8 +625,8 @@ object ZhUiStrings : UiStrings {
     override val lockScreenStatusChannelBlocked = "已关闭（请在系统设置中开启）"
     override val lockScreenStatusChannelLow = "重要性过低（Android 17 可能隐藏锁屏通知）"
     override val lockScreenStatusChannelLockScreenHidden = "锁屏隐藏（请允许锁屏显示）"
-    override val lockScreenStatusTileHint = "可添加到快捷设置；锁屏运行中单击 = 停止"
-    override val lockScreenStatusTileUnsupported = "请到快捷设置编辑中手动添加（锁屏运行中单击 = 停止）"
+    override val lockScreenStatusTileHint = "可添加到快捷设置；运行中点按停止取决于厂商是否允许锁屏交互"
+    override val lockScreenStatusTileUnsupported = "请到快捷设置编辑中手动添加；锁屏交互仍取决于厂商系统"
     override val lockScreenActionRequestPermission = "允许通知"
     override val lockScreenActionOpenNotificationSettings = "打开通知设置"
     override val lockScreenActionOpenChannelSettings = "打开渠道设置"

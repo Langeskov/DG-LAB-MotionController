@@ -643,13 +643,13 @@ object EnUiStrings : UiStrings {
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     override val lockScreenPanelTitle = "LOCK SCREEN QUICK CONTROL"
     override val lockScreenPanelNote =
-        "The lock screen only shows status and stop-type quick actions; starting, reset, intensity and " +
-            "waveform changes still require unlocking into the app. Lock screen notifications and buttons " +
-            "may be hidden if notification permission or the notification channel is disabled or restricted."
+        "Lock-screen visibility and actions are controlled by Android/OEM SystemUI. On a Redmi K90 running " +
+            "HyperOS 4.0, allowing the notification still produced a read-only card with no STOP/E-STOP buttons; " +
+            "unlock and use the app instead. Starting, reset, intensity and waveform changes require unlocking."
     override val lockScreenPermissionLabel = "NOTIFICATION PERMISSION"
     override val lockScreenChannelLabel = "NOTIFICATION CHANNEL"
     override val lockScreenTileLabel = "QUICK SETTINGS TILE"
-    override val lockScreenStatusReady = "READY"
+    override val lockScreenStatusReady = "SETTINGS OK"
     override val lockScreenStatusNeedsAttention = "NEEDS ATTENTION"
     override val lockScreenStatusPermissionMissing = "Not granted (lock screen notifications hidden)"
     override val lockScreenStatusNotificationsOff = "Turned off (enable in system settings)"
@@ -658,9 +658,9 @@ object EnUiStrings : UiStrings {
     override val lockScreenStatusChannelLow =
         "Importance too low (Android 17 may hide lock screen notifications)"
     override val lockScreenStatusChannelLockScreenHidden = "Hidden on lock screen (allow lock screen display)"
-    override val lockScreenStatusTileHint = "Add it to Quick Settings; tap while running on lock screen = STOP"
+    override val lockScreenStatusTileHint = "Add to Quick Settings; lock-screen STOP depends on OEM/SystemUI interaction support."
     override val lockScreenStatusTileUnsupported =
-        "Add it manually in the Quick Settings editor (lock screen tap while running = STOP)"
+        "Add it manually in Quick Settings; lock-screen interaction still depends on the OEM."
     override val lockScreenActionRequestPermission = "ALLOW NOTIFICATIONS"
     override val lockScreenActionOpenNotificationSettings = "OPEN NOTIFICATION SETTINGS"
     override val lockScreenActionOpenChannelSettings = "OPEN CHANNEL SETTINGS"

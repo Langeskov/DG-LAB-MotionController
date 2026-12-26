@@ -59,7 +59,7 @@ import kotlin.math.max
 // 急停边框是「装饰层」：红黑工业警报风格（禁止红白条纹 / 霓虹 / 高频闪烁）。
 // 所有节奏都走 LinearEasing 匀速循环，避免视觉抖动；全部时间常数集中在这里便于调参。
 
-private const val EXPAND_DURATION_MS = 350
+private const val EXPAND_DURATION_MS = 420
 private const val TOP_SCROLL_DURATION_MS = 10_000
 private const val BOTTOM_SCROLL_DURATION_MS = 11_000
 private const val LEFT_RAIL_DURATION_MS = 6_000

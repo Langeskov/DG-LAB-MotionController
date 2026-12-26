@@ -16,15 +16,34 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.motioncontroller.ui.i18n.uiCase
 import com.motioncontroller.ui.theme.McColors
 import com.motioncontroller.ui.theme.McType
 import com.motioncontroller.ui.theme.cjkTuned
+
+/**
+ * 系统标准轻触反馈：不直接驱动 Vibrator，尊重系统触觉设置与 View 的 hapticFeedbackEnabled。
+ * 使用 VIRTUAL_KEY 作为常规按钮的短触感；系统关闭触觉时会自然静默。
+ */
+@Suppress("DEPRECATION")
+@Composable
+internal fun rememberMcClickHaptic(): () -> Unit {
+    val view = LocalView.current
+    return remember(view) {
+        {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            Unit
+        }
+    }
+}
 
 enum class McButtonVariant { PRIMARY, OUTLINE, DANGER, GHOST }
 
@@ -63,13 +82,17 @@ fun TacticalButton(
         variant == McButtonVariant.OUTLINE || variant == McButtonVariant.GHOST -> accent.copy(alpha = 0.75f)
         else -> container
     }
+    val performClickHaptic = rememberMcClickHaptic()
     Box(
         modifier = modifier
             .height(height)
             .fillMaxWidth()
             .background(container, RoundedCornerShape(2.dp))
             .border(1.dp, borderColor, RoundedCornerShape(2.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) {
+                performClickHaptic()
+                onClick()
+            }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -104,6 +127,7 @@ fun SegmentedSelector(
     accent: Color = McColors.BlueAccent,
     height: Dp = 38.dp,
 ) {
+    val performClickHaptic = rememberMcClickHaptic()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -117,7 +141,10 @@ fun SegmentedSelector(
                     .weight(1f)
                     .height(height)
                     .background(if (selected) accent.copy(alpha = 0.16f) else Color.Transparent)
-                    .clickable(enabled = enabled) { onSelect(index) }
+                    .clickable(enabled = enabled) {
+                        performClickHaptic()
+                        onSelect(index)
+                    }
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -155,11 +182,15 @@ fun McMiniButton(
     accent: Color = McColors.BlueAccent,
     size: Dp = 32.dp,
 ) {
+    val performClickHaptic = rememberMcClickHaptic()
     Box(
         modifier = modifier
             .size(size)
             .border(1.dp, if (enabled) accent.copy(alpha = 0.7f) else McColors.Border, RoundedCornerShape(2.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled) {
+                performClickHaptic()
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Text(glyph, style = McType.dataMedium, color = if (enabled) accent else McColors.TextDim)

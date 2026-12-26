@@ -73,6 +73,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private const val SYSTEM_BAR_TRANSITION_MS = 420
+private const val ESTOP_RELEASED_HOLD_MS = 620L
+private const val RECOVERY_CHECK_MIN_DISPLAY_MS = 1_000
+private const val RECOVERY_CHECK_TIMEOUT_MS = 3_200
+private const val RECOVERY_RESTORED_HOLD_MS = 1_200L
+
 /**
  * 应用外壳：只负责
  *  - 前台服务绑定与 UiState 收集；
@@ -254,7 +260,9 @@ class MainActivity : ComponentActivity() {
                         recoveryPhase == EstopRecoveryPhase.RELEASED -> McColors.EmergencyBlack
                         else -> McColors.Background
                     },
-                    animationSpec = tween(durationMillis = if (reduceMotion) 0 else 320),
+                    animationSpec = tween(
+                        durationMillis = if (reduceMotion) 0 else SYSTEM_BAR_TRANSITION_MS,
+                    ),
                     label = "system-bar-surface",
                 )
 
@@ -286,21 +294,10 @@ class MainActivity : ComponentActivity() {
 
                     estopWasLatched = false
 
-                    // 减少动态效果：只做静态状态切换，不影响业务状态。
-                    if (reduceMotion) {
-                        val snapshot = RecoveryModel.derive(currentUiState, serviceBound, strings)
-                        recoveryOrdinal = EstopRecoveryPhase.NONE.ordinal
-                        screenOrdinal = if (snapshot.canRestore) {
-                            Screen.OPERATION.ordinal
-                        } else {
-                            Screen.PREFLIGHT.ordinal
-                        }
-                        return@LaunchedEffect
-                    }
-
-                    // Stage 1: E-STOP RELEASED —— 边框收缩 240ms；背景保持 EmergencyBlack。
+                    // Stage 1: E-STOP RELEASED —— 520ms 边框收缩 + 620ms 可读停留；
+                    // reduceMotion 只令边框静态收起，不会跳过这条确认信息。
                     recoveryOrdinal = EstopRecoveryPhase.RELEASED.ordinal
-                    delay(280)
+                    delay(ESTOP_RELEASED_HOLD_MS)
                     if (currentUiState.emergencyStopped) {
                         recoveryOrdinal = EstopRecoveryPhase.NONE.ordinal
                         return@LaunchedEffect
@@ -311,11 +308,11 @@ class MainActivity : ComponentActivity() {
                     recoveryOrdinal = EstopRecoveryPhase.CHECKING.ordinal
                     var waitedMs = 0
                     var canRestore = false
-                    while (waitedMs < 2600) {
+                    while (waitedMs < RECOVERY_CHECK_TIMEOUT_MS) {
                         delay(100)
                         waitedMs += 100
                         val snapshot = RecoveryModel.derive(currentUiState, serviceBound, strings)
-                        if (snapshot.canRestore && waitedMs >= 450) {
+                        if (snapshot.canRestore && waitedMs >= RECOVERY_CHECK_MIN_DISPLAY_MS) {
                             canRestore = true
                             break
                         }
@@ -328,7 +325,7 @@ class MainActivity : ComponentActivity() {
                         // Stage 3: OPERATION RESTORED —— 控制仍为 DISARMED，只有视觉提示。
                         recoveryOrdinal = EstopRecoveryPhase.RESTORED.ordinal
                         screenOrdinal = Screen.OPERATION.ordinal
-                        delay(900)
+                        delay(RECOVERY_RESTORED_HOLD_MS)
                         recoveryOrdinal = EstopRecoveryPhase.NONE.ordinal
                     } else {
                         // 真实检查失败：回启动自检/连接恢复页，不伪造成 CONNECTED。

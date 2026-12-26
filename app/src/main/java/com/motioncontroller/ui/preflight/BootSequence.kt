@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.motioncontroller.ui.components.DataText
 import com.motioncontroller.ui.components.MeterBar
 import com.motioncontroller.ui.components.SectionLabel
+import com.motioncontroller.ui.components.rememberMcClickHaptic
 import com.motioncontroller.ui.components.rememberReduceMotion
 import com.motioncontroller.ui.i18n.UiStrings
 import com.motioncontroller.ui.i18n.fmt
@@ -79,6 +80,7 @@ private fun BootSequenceOverlay(
 ) {
     val reduceMotion = rememberReduceMotion()
     val strings = rememberUiStrings()
+    val performClickHaptic = rememberMcClickHaptic()
     var stage by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
 
@@ -121,7 +123,10 @@ private fun BootSequenceOverlay(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = finish,
+                onClick = {
+                    performClickHaptic()
+                    finish()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {

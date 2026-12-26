@@ -17,7 +17,7 @@ enum class LockScreenChannelState {
     /** 前台服务尚未创建该渠道（首次启动、服务未运行时可能出现）。 */
     NOT_CREATED,
 
-    /** 渠道重要性与锁屏可见性满足锁屏展示要求。 */
+    /** 应用可读取的渠道配置未阻止通知；厂商锁屏策略仍可能隐藏通知或动作。 */
     OK,
 
     /** 渠道被用户关闭（IMPORTANCE_NONE）。 */
@@ -48,7 +48,7 @@ data class LockScreenReadiness(
     val channel: LockScreenChannelState,
     val tileAddSupported: Boolean,
 ) {
-    /** 通知权限、应用通知开关与渠道都满足锁屏展示要求。 */
+    /** 应用侧权限与渠道配置正常；不能据此推断 OEM 锁屏是否显示通知或动作。 */
     val notificationReady: Boolean
         get() = permission == LockScreenPermissionState.GRANTED && channel == LockScreenChannelState.OK
 

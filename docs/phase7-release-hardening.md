@@ -366,3 +366,30 @@ Phase 7 已完成到 **"版本 1.7.0 / 261226、完整 R8 + ProGuard 规则、ar
   - `08-reset-animation-5.png`：`SYSTEM REINITIALIZING / 系统重新检查中`（8/8 通过）；
   - 最终回到 OPERATION（`急停恢复` banner + STANDBY）与 `Svc` 日志 `RESET REQUESTED → RESET COMPLETE` 一致。
 - **教训/约束**：之后实机自动化**不要**长期把三条动画缩放设为 0；需要无动画截图时仅临时设置并在测试后恢复，且须 `force-stop`/重启 Activity 让 `rememberReduceMotion()` 重新求值。模拟器/Phase 6 的 `animator_duration_scale=0` 同样会禁用这些动效，不应据此判断应用动画缺失。
+
+
+## 12. UI 状态反馈与触觉反馈（2026-12-26 后续修订）
+
+### 12.1 动效节奏
+
+| 场景 | 调整后节奏 | 状态语义 |
+|---|---:|---|
+| PRE-FLIGHT → OPERATION 入口 | 原三段式 3 × 500ms（总计 1.5s）保持不变；仍可点按跳过 | 仅为入口过渡，不伪造控制启动成功 |
+| E-STOP 进入 | 警戒边框展开 420ms；急停命令与锁存不等待动画 | 状态先变更，动画只负责呈现 |
+| E-STOP RELEASED | 边框收缩 520ms；解除确认页总停留 620ms | Service 已报告复位成功后才进入该阶段 |
+| RECOVERY CHECK | 至少展示 1.0s，最多等待 3.2s | 显示现有会话真实检查结果；超时失败回 PRE-FLIGHT |
+| CONTROL SESSION RESTORED | 恢复提示停留 1.2s | 仅表示回到控制页；输出仍 DISARMED，不自动 START |
+
+“减少动态效果”只关闭边框/颜色等插值与跑马灯，不再跳过 RELEASED、RECOVERY CHECK、RESTORED 的状态呈现。复位失败仍留在急停流程；恢复检查失败不显示成功提示。
+
+### 12.2 按钮触觉
+
+自定义按钮、分段选择、小按钮、复位确认对话框和入口动效跳过采用 Android `View.performHapticFeedback(VIRTUAL_KEY)` 的系统标准轻触反馈。它不直接调用 `Vibrator`、不请求振动权限，并遵从用户的系统触觉设置；滑杆连续拖动不逐帧振动，避免噪声式反馈。
+
+### 12.3 HyperOS 锁屏结论
+
+见 `docs/lockscreen-quick-control.md` §7。应用侧通知权限/渠道配置正常不代表厂商锁屏一定暴露通知操作按钮；Redmi K90 / HyperOS 4.0 实测锁屏只显示只读卡片。没有新增绕过 Keyguard 的手段，也未把 Tile 描述为已在该机型锁屏通过。
+
+### 12.4 验证状态
+
+本修订通过 GitHub 远端源码提交；当前执行环境无法连接仓库进行本地 Gradle 构建，故本节不声称新增代码已编译或测试通过。合并后需运行 `testDebugUnitTest`、`assembleDebug`，并在 Redmi K90 / HyperOS 真机回归按钮触觉、动效时长、锁屏通知展示与 Tile 实际点击。真实 DG-LAB APP/BLE 急停回执仍需独立验证。

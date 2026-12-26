@@ -106,6 +106,7 @@ fun McConfirmDialog(
     /** 确认按钮文字色：E-STOP 传 EmergencyBrightRed。 */
     confirmColor: Color = if (danger) McColors.Danger else McColors.BlueAccent,
 ) {
+    val performClickHaptic = rememberMcClickHaptic()
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = containerColor,
@@ -115,7 +116,10 @@ fun McConfirmDialog(
         },
         text = { Text(body, style = McType.body, color = McColors.TextSecondary) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = {
+                performClickHaptic()
+                onConfirm()
+            }) {
                 Text(
                     confirmLabel.uiCase(),
                     style = McType.labelLarge.cjkTuned(confirmLabel),
@@ -124,7 +128,10 @@ fun McConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = {
+                performClickHaptic()
+                onDismiss()
+            }) {
                 Text(
                     dismissLabel.uiCase(),
                     style = McType.labelLarge.cjkTuned(dismissLabel),
