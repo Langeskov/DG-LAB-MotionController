@@ -639,6 +639,22 @@ interface UiStrings {
     val quickActionEstop: String
     val quickTileStopped: String
 
+    // ───────────────────────── 首次安全手册 / 音量键急停实验 ─────────────────────────
+    val safetyManualTitle: String
+    val safetyManualRequired: String
+    val safetyManualAccepted: String
+    val safetyManualOpen: String
+    val safetyManualDialogTitle: String
+    val safetyManualBody: String
+    val safetyManualReadCheck: String
+    val safetyManualAccept: String
+    val volumeKeyStopTitle: String
+    val volumeKeyStopOff: String
+    val volumeKeyStopSessionActive: String
+    val volumeKeyStopFirstPress: String
+    val volumeKeyStopInstruction: String
+    val volumeKeyStopCaveat: String
+
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     /** 工程页「锁屏快捷控制」就绪面板。 */
     val lockScreenPanelTitle: String
