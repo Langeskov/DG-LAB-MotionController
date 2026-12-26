@@ -84,12 +84,11 @@ import com.motioncontroller.ui.theme.cjkTuned
  *
  * 信息层级（从上到下，中等密度）：
  *  1. 顶部品牌 + RELAY/APP/DEVICE 链路灯 + 工程入口（不展示地址/tid/端口）；
- *  2. 仪表区：GNSS 速度（LIVE/STALE/UNAVAILABLE 严格区分）+ 当前运动模式（中文 + 技术英文码 + AUTO/MANUAL）；
+ *  2. 仪表区：GNSS 速度 + 人体状态（AUTO / MANUAL）；
  *  3. CONTROL AUTHORITY：AUTO / MANUAL OVERRIDE 接管与归还；
  *  4. OUTPUT PROFILE：TARGET / APPLIED 为主读数，BASE / OFFSET 为计算依据，安全上限与发送/估计/APP 上报辅助；
  *  5. INTENSITY ENVELOPE：本地强度包络的紧凑摘要（展开后调整形状/频率/深度/持续时间）；
- *  6. SYSTEM READINESS：拆分为 CONTROL LINK（RELAY/APP/DEVICE）与 MOTION ENGINE（MODEL/SCALER/GNSS）；
- *  7. START / STOP（按真实控制状态切换，阻塞原因可见）；
+ *  6. START / STOP（按真实控制状态切换，阻塞原因可见）；
  *  8. 独立 EMERGENCY STOP（固定底部，始终可触达）。
  *
  * 所有数值均来自 [UiState]（纯派生：ControlModel / SpeedModel / MotionDisplayModel / OutputModel）。
@@ -174,7 +173,7 @@ fun OperationScreen(
                     )
                 }
 
-                // 仪表区：速度 + 运动模式并排，作为主页面第一视觉区域。
+                // 仪表区：GNSS 速度 + 人体状态并排，使用等高面板。
                 Row(
                     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

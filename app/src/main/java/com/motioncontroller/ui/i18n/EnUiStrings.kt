@@ -642,7 +642,7 @@ object EnUiStrings : UiStrings {
 
     // ───────────────────────── First-use safety manual / volume-key E-STOP experiment ─────────────────────────
     override val safetyManualTitle = "FIRST-USE SAFETY MANUAL"
-    override val safetyManualRequired = "ACKNOWLEDGEMENT REQUIRED"
+    override val safetyManualRequired = "REQUIRED"
     override val safetyManualAccepted = "ACKNOWLEDGED"
     override val safetyManualOpen = "VIEW MANUAL"
     override val safetyManualDialogTitle = "BEFORE OPERATING"

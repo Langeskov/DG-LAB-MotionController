@@ -591,7 +591,7 @@ private fun ChecklistPanel(snapshot: PreflightSnapshot) {
                 statusText = strings.checkStatus(check.status),
                 color = checkStatusColor(check.status),
                 detail = check.detail.takeIf {
-                    check.status != CheckStatus.PASS || check.id == "gnss"
+                    check.status != CheckStatus.PASS || check.id in setOf("gnss", "app", "device")
                 },
                 hollowLamp = check.status == CheckStatus.DISCONNECTED,
                 compact = true,
