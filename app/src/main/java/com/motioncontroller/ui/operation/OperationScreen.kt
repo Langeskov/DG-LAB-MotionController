@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,7 +70,6 @@ import com.motioncontroller.ui.model.OperationAlertsSnapshot
 import com.motioncontroller.ui.model.OperationSlices
 import com.motioncontroller.ui.model.OperationTopSnapshot
 import com.motioncontroller.ui.model.OutputProfilePanelSnapshot
-import com.motioncontroller.ui.model.ReadinessSnapshot
 import com.motioncontroller.ui.model.SpeedGaugeSnapshot
 import com.motioncontroller.ui.model.SpeedStatus
 import com.motioncontroller.ui.model.StartStopSnapshot
@@ -122,7 +123,6 @@ fun OperationScreen(
     val output = OperationSlices.outputProfile(state)
     val startStop = OperationSlices.startStop(state, strings, control)
     val wave = OperationSlices.wave(state)
-    val readiness = OperationSlices.readiness(state)
     val emergency = OperationSlices.emergencyStop(state)
     val engineError = alerts.engineError
 
@@ -176,7 +176,7 @@ fun OperationScreen(
 
                 // 仪表区：速度 + 运动模式并排，作为主页面第一视觉区域。
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
@@ -186,21 +186,12 @@ fun OperationScreen(
                     )
                     MotionModePanel(
                         snapshot = motion,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
                 // 数据失效必须明确提示，不能继续把旧值当实时速度。
-                when (speed.speed.status) {
-                    SpeedStatus.STALE -> WarningBanner(
-                        title = strings.speedStatus(SpeedStatus.STALE),
-                        body = strings.speedStaleNote,
-                    )
-                    SpeedStatus.UNAVAILABLE -> Text(
-                        strings.speedUnavailableNote,
-                        style = McType.caption,
-                        color = McColors.TextDim,
-                    )
-                    SpeedStatus.LIVE -> Unit
+                if (speed.speed.status == SpeedStatus.STALE) {
+                    Text(strings.speedStaleNote, style = McType.caption, color = McColors.Warning)
                 }
 
                 ControlAuthorityPanel(
@@ -224,7 +215,6 @@ fun OperationScreen(
                     onWaveConfig = onWaveConfig,
                     onEditFinished = onMappingEditFinished,
                 )
-                ReadinessPanel(snapshot = readiness)
                 Spacer(Modifier.height(2.dp))
             }
             Spacer(Modifier.height(6.dp))
@@ -239,41 +229,31 @@ fun OperationScreen(
 
 @Composable
 private fun VolumeKeyStopPanel(state: UiState) {
+    if (!state.armed || state.emergencyStopped) return
+
     val strings = rememberUiStrings()
-    val active = state.volumeKeyStopActive && state.armed && !state.emergencyStopped
-    McPanel(
-        accent = if (active) McColors.Warning else null,
-        contentPadding = 8.dp,
-    ) {
+    val active = state.volumeKeyStopActive
+    val statusColor = if (active) McColors.Success else McColors.Warning
+    McPanel(contentPadding = 7.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             SectionLabel(strings.volumeKeyStopTitle, color = McColors.TextDim)
             Spacer(Modifier.weight(1f))
-            StatusLamp(
-                color = if (active) McColors.Warning else McColors.TextDim,
-                size = 7.dp,
-            )
+            StatusLamp(color = statusColor, size = 6.dp)
             Spacer(Modifier.width(5.dp))
             McTag(
                 if (active) strings.volumeKeyStopSessionActive else strings.volumeKeyStopOff,
-                if (active) McColors.Warning else McColors.TextDim,
+                statusColor,
             )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            if (state.volumeKeyFirstPressPending && active) {
-                strings.volumeKeyStopFirstPress
-            } else {
-                strings.volumeKeyStopInstruction
-            },
-            style = McType.label,
-            color = if (state.volumeKeyFirstPressPending && active) McColors.Warning else McColors.TextPrimary,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            strings.volumeKeyStopCaveat,
-            style = McType.caption,
-            color = McColors.TextDim,
-        )
+        if (active) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                if (state.volumeKeyFirstPressPending) strings.volumeKeyStopFirstPress
+                else strings.volumeKeyStopInstruction,
+                style = McType.caption,
+                color = if (state.volumeKeyFirstPressPending) McColors.Warning else McColors.TextSecondary,
+            )
+        }
     }
 }
 
@@ -433,7 +413,7 @@ private fun MotionModePanel(
             Spacer(Modifier.weight(1f))
             McTag(if (manual) strings.tagManual else strings.tagAuto, tagColor)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.weight(1f))
         Crossfade(
             targetState = motionCode,
             animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180),
@@ -457,6 +437,7 @@ private fun MotionModePanel(
             color = if (available) McColors.TextSecondary else McColors.TextDim,
             maxLines = 1,
         )
+        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -747,89 +728,6 @@ private fun SecondaryMetric(
 }
 
 private fun signed(value: Int): String = if (value > 0) "+$value" else "$value"
-
-// ───────────────────────────── 系统就绪 ─────────────────────────────
-
-/**
- * 就绪面板：把两个不同概念分开表达，避免一个含义模糊的 READY：
- *  - CONTROL LINK：RELAY / APP / DEVICE（控制链路是否就绪）；
- *  - MOTION ENGINE：MODEL / SCALER / GNSS（运动识别能力是否就绪；GNSS 缺失不阻止控制，但会降低准确率）。
- */
-@Composable
-private fun ReadinessPanel(snapshot: ReadinessSnapshot) {
-    val strings = rememberUiStrings()
-    val relay = snapshot.relayRunning
-    val app = snapshot.appConnected
-    val device = snapshot.deviceReady
-    val model = snapshot.modelLoaded
-    val scaler = snapshot.pipelineScalerValid
-    val controlReady = relay && app && device
-    val motionReady = model && scaler
-    val suspended = snapshot.emergencyStopped
-    val overallColor = when {
-        suspended -> McColors.Danger
-        controlReady && motionReady -> McColors.Success
-        else -> McColors.Warning
-    }
-    val gnssColor = when {
-        snapshot.gpsAvailable -> McColors.Success
-        snapshot.gpsEverFix -> McColors.Warning
-        else -> McColors.TextDim
-    }
-    McPanel {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(strings.systemReadiness, color = McColors.TextDim)
-            Spacer(Modifier.weight(1f))
-            McTag(
-                when {
-                    suspended -> strings.suspended
-                    controlReady && motionReady -> strings.statusReady
-                    else -> strings.notReady
-                },
-                overallColor,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(strings.controlLink, color = McColors.SteelBlue, modifier = Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReadinessItem(strings.readinessRelay, relay)
-                ReadinessItem(strings.readinessApp, app)
-                ReadinessItem(strings.readinessDevice, device)
-            }
-        }
-        Spacer(Modifier.height(5.dp))
-        HorizontalDivider(thickness = 1.dp, color = McColors.Divider)
-        Spacer(Modifier.height(5.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(strings.motionEngine, color = McColors.SteelBlue, modifier = Modifier.weight(1f))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReadinessItem(strings.readinessModel, model)
-                ReadinessItem(strings.readinessScaler, scaler)
-                ReadinessItem(strings.readinessGnss, snapshot.gpsAvailable, color = gnssColor)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReadinessItem(
-    label: String,
-    ok: Boolean,
-    modifier: Modifier = Modifier,
-    color: Color = if (ok) McColors.Success else McColors.TextDim,
-) {
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        StatusLamp(color = color, size = 6.dp)
-        Spacer(Modifier.width(4.dp))
-        Text(
-            label.uiCase(),
-            style = McType.label.cjkTuned(label),
-            color = if (ok) McColors.TextSecondary else McColors.TextDim,
-            maxLines = 1,
-        )
-    }
-}
 
 // ───────────────────────────── START / STOP ─────────────────────────────
 

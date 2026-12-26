@@ -94,22 +94,22 @@ object EnUiStrings : UiStrings {
     override val detailBindingService = "binding service…"
     override val detailEngineFailedFallback = "engine failed"
     override val detailStartingEngine = "starting engine…"
-    override val detailForegroundEngine = "foreground engine running"
+    override val detailForegroundEngine = "running"
     override val detailEngineNotRunning = "engine not running"
     override val detailWaitingEngine = "waiting for engine…"
     override val detailRelayListening = "listening · tid {0}"
     override val detailRelayNotListening = "relay not listening"
-    override val detailModelLoaded = "motion_encoder.onnx loaded"
+    override val detailModelLoaded = "model loaded"
     override val detailLoadingModel = "loading model…"
-    override val detailScalerCalibrated = "normalization calibrated"
+    override val detailScalerCalibrated = "parameters valid"
     override val detailScalerInvalid = "scaler.json invalid — predictions untrustworthy"
     override val detailLoadingScaler = "loading scaler…"
-    override val detailFixStale = "fix stale ({0}) — speed feature degraded"
-    override val detailNoFix = "no fix — speed feature fed as 0 (STATIONARY accuracy may degrade)"
-    override val detailClientAttached = "client attached · {0}"
-    override val detailAppConnectHint = "open DG-LAB APP and connect to the address"
+    override val detailFixStale = "stale fix · {0}"
+    override val detailNoFix = "no GNSS fix"
+    override val detailClientAttached = "connected · {0} client(s)"
+    override val detailAppConnectHint = "connect to the address in DG-LAB APP"
     override val coyoteDevice = "coyote device"
-    override val detailDeviceConnectHint = "connect the coyote device in DG-LAB APP"
+    override val detailDeviceConnectHint = "connect the device in DG-LAB APP"
 
     // ───────────────────────── 自检状态（CheckStatus） ─────────────────────────
     override val statusPass = "PASS"
@@ -166,13 +166,13 @@ object EnUiStrings : UiStrings {
     override val groundSpeed = "ground speed"
     override val fixActive = "FIX ACTIVE"
     override val noFix = "NO FIX"
-    override val speedStaleNote = "Last valid fix is stale — value is NOT live speed."
+    override val speedStaleNote = "Showing last known speed."
     override val speedUnavailableNote =
-        "GNSS unavailable — speed feature uses 0 (recognition accuracy reduced)."
-    override val motionMode = "motion mode"
+        "No valid GNSS fix."
+    override val motionMode = "human state"
     override val controlAuthority = "control authority"
-    override val authorityAutoDesc = "Model recognition decides the effective motion mode and output mapping."
-    override val authorityManualDesc = "MANUAL OVERRIDE — model keeps running but cannot override your selection."
+    override val authorityAutoDesc = "Output follows the recognized human-motion state."
+    override val authorityManualDesc = "Manual selection drives output; recognition keeps running."
     override val takeManualControl = "take manual control"
     override val takeManualDisabledEstop = "control session suspended by e-stop"
     override val takeManualArmedNote = "applies immediately · output stays slew-limited"
@@ -211,7 +211,7 @@ object EnUiStrings : UiStrings {
     override val controlEngine = "control engine"
     override val startControl = "start control"
     override val stopControl = "stop control"
-    override val startSubtitle = "output follows {0} mapping"
+    override val startSubtitle = "output follows {0}"
     override val stopSubtitle = "normal stop · output returns to 0"
     override val emergencyStop = "EMERGENCY STOP"
     override val estopSubtitleOnline = "IMMEDIATE ZERO + CLEAR · ALWAYS AVAILABLE"
@@ -642,9 +642,9 @@ object EnUiStrings : UiStrings {
 
     // ───────────────────────── First-use safety manual / volume-key E-STOP experiment ─────────────────────────
     override val safetyManualTitle = "FIRST-USE SAFETY MANUAL"
-    override val safetyManualRequired = "Read and acknowledge the safety manual before entering the control screen."
-    override val safetyManualAccepted = "SAFETY MANUAL ACKNOWLEDGED"
-    override val safetyManualOpen = "READ SAFETY MANUAL"
+    override val safetyManualRequired = "ACKNOWLEDGEMENT REQUIRED"
+    override val safetyManualAccepted = "ACKNOWLEDGED"
+    override val safetyManualOpen = "VIEW MANUAL"
     override val safetyManualDialogTitle = "BEFORE OPERATING"
     override val safetyManualBody =
         "1. Lock-screen shortcut experiment: while control is armed, try two quick, separate presses of the phone's volume-up key. The second press triggers the latched E-STOP only when Android forwards both the release event and the next press to this app. Long-press repeats must be ignored. OEMs may not forward these events; verify on the target phone. An active session does not prove the shortcut works.\n\n" +
@@ -654,25 +654,21 @@ object EnUiStrings : UiStrings {
         "5. Some Android volume-key paths emit the ADJUST_SAME release marker only when volume-key sound feedback is enabled. Test the key logs with that system setting both enabled and disabled. If no release marker is observed, treat the shortcut as unavailable on that device; do not reinterpret long-press repeats as a substitute.\n\n6. On first use and after major system updates, test the volume-key path, APP/relay disconnection and service shutdown in a controlled environment with no person connected. Do not rely on this experimental shortcut as the only physical safety measure."
     override val safetyManualReadCheck = "I have read and understand these limitations"
     override val safetyManualAccept = "ACKNOWLEDGE AND CONTINUE"
-    override val volumeKeyStopTitle = "LOCK-SCREEN PHYSICAL-KEY E-STOP"
-    override val volumeKeyStopOff = "Control is idle: physical-key listener is inactive"
-    override val volumeKeyStopSessionActive = "SYNTHETIC SESSION · UNVERIFIED"
-    override val volumeKeyStopFirstPress = "FIRST VOLUME-UP RECEIVED · RELEASE, THEN PRESS AGAIN"
-    override val volumeKeyStopInstruction = "Two short VOLUME-UP presses = latched E-STOP; VOLUME-DOWN cancels the sequence."
-    override val volumeKeyStopCaveat = "No audio plays, but SystemUI may show a media-control card. Volume keys are reserved while running; OEMs may suppress callbacks, so session state is not proof that the shortcut works."
+    override val volumeKeyStopTitle = "VOLUME-KEY E-STOP"
+    override val volumeKeyStopOff = "UNAVAILABLE"
+    override val volumeKeyStopSessionActive = "ACTIVE"
+    override val volumeKeyStopFirstPress = "FIRST PRESS RECEIVED · RELEASE, THEN PRESS AGAIN"
+    override val volumeKeyStopInstruction = "Double-tap Volume Up to latch E-STOP; Volume Down cancels."
+    override val volumeKeyStopCaveat = "SystemUI may show a media card; some OEMs may suppress key events."
 
     // ───────────────────────── HyperOS background keep-alive / connection stability ─────────────────────────
-    override val batteryKeepAliveTitle = "BACKGROUND KEEP-ALIVE · PREVENT APP DROPS"
+    override val batteryKeepAliveTitle = "BACKGROUND RESTRICTION"
     override val batteryKeepAliveRestrictedBody =
-        "HyperOS currently treats this app as freezable: once it is in the background or the screen turns off, " +
-            "the system freezes the process, so the relay cannot service DG-LAB APP messages and the long-lived " +
-            "connection is reset (seen as occasional \"unable to connect / APP disconnected\"). " +
-            "Tap the button below and set the battery policy to \"No restrictions\"; this notice disappears on return."
+        "HyperOS may freeze the app in the background and drop the relay. Set battery use to No restrictions."
     override val batteryKeepAliveUnknownBody =
-        "Could not confirm the HyperOS battery policy. If you see occasional \"unable to connect / APP disconnected\" " +
-            "after going to the background or turning the screen off, set this app's battery policy to \"No restrictions\"."
-    override val batteryKeepAliveOk = "Battery policy is set to \"No restrictions\"; HyperOS no longer freezes this app in the background/screen-off."
-    override val batteryKeepAliveAction = "OPEN BATTERY POLICY · NO RESTRICTIONS"
+        "Battery policy is unknown. For background disconnects, set it to No restrictions."
+    override val batteryKeepAliveOk = "Battery policy: No restrictions"
+    override val batteryKeepAliveAction = "SET NO RESTRICTIONS"
 
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     override val lockScreenPanelTitle = "LOCK SCREEN QUICK CONTROL"

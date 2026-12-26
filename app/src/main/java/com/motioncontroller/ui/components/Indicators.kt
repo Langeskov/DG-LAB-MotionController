@@ -36,8 +36,11 @@ fun CheckRow(
     detail: String? = null,
     modifier: Modifier = Modifier,
     hollowLamp: Boolean = false,
+    compact: Boolean = false,
 ) {
-    Column(modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 4.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusLamp(color = color, hollow = hollowLamp)
             Text(

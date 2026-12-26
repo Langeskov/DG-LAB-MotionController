@@ -159,8 +159,8 @@ fun PreflightScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ModeSection(
                     currentMode = currentMode,
@@ -208,7 +208,7 @@ fun PreflightScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 TacticalButton(
                     text = strings.enterOperation,
@@ -217,7 +217,7 @@ fun PreflightScreen(
                     enabled = canEnter,
                     variant = McButtonVariant.PRIMARY,
                     subtitle = blockedReason,
-                    height = 64.dp,
+                    height = 58.dp,
                 )
             }
         }
@@ -252,34 +252,23 @@ private fun SafetyManualPanel(
     }
 
     McPanel(
+        modifier = Modifier.fillMaxWidth(),
         accent = if (accepted) McColors.BlueAccent.copy(alpha = 0.35f) else McColors.Warning,
-        contentPadding = 10.dp,
+        contentPadding = 7.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            SectionLabel(strings.safetyManualTitle, color = McColors.TextDim)
-            Spacer(Modifier.weight(1f))
+            SectionLabel(strings.safetyManualTitle, modifier = Modifier.weight(1f), color = McColors.TextDim)
             McTag(
                 if (accepted) strings.safetyManualAccepted else strings.safetyManualRequired,
                 if (accepted) McColors.BlueAccent else McColors.Warning,
             )
-        }
-        Spacer(Modifier.height(5.dp))
-        Text(
-            if (accepted) strings.safetyManualAccepted else strings.safetyManualRequired,
-            style = McType.caption,
-            color = if (accepted) McColors.TextSecondary else McColors.Warning,
-        )
-        Spacer(Modifier.height(6.dp))
-        TacticalButton(
-            text = strings.safetyManualOpen,
-            onClick = {
+            TextButton(onClick = {
                 acknowledged = false
                 showDialog = true
-            },
-            modifier = Modifier.fillMaxWidth(),
-            variant = McButtonVariant.PRIMARY,
-            height = 42.dp,
-        )
+            }) {
+                Text(strings.safetyManualOpen)
+            }
+        }
     }
 
     if (showDialog) {
@@ -345,7 +334,7 @@ private fun PreflightHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -450,20 +439,10 @@ private fun ModePanel(
         selected -> McColors.BlueAccent
         else -> null
     }
-    val marker = when {
-        restarting -> strings.markerRestarting
-        selected -> strings.markerActive
-        else -> strings.markerSelect
-    }
-    val markerColor = when {
-        restarting -> McColors.Warning
-        selected -> McColors.BlueAccent
-        else -> McColors.TextDim
-    }
     McPanel(
         modifier = modifier.clickable(onClick = onClick),
         accent = accent,
-        contentPadding = 10.dp,
+        contentPadding = 8.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -477,27 +456,17 @@ private fun ModePanel(
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            if (restarting) {
-                StatusLamp(color = McColors.Warning)
-            } else if (selected) {
-                StatusLamp(color = McColors.BlueAccent)
+            when {
+                restarting -> McTag(strings.markerRestarting, McColors.Warning)
+                selected -> McTag(strings.markerActive, McColors.BlueAccent)
             }
         }
         Spacer(Modifier.height(3.dp))
-        Text(
-            text = strings.connectionModeDesc(mode),
-            style = McType.caption,
-            color = McColors.TextSecondary,
-            maxLines = 1,
-        )
-        Spacer(Modifier.height(1.dp))
         DataText(
             text = if (mode.isLan) strings.modeHintLan else strings.modeHintLocal,
             style = McType.dataSmall,
             color = McColors.TextDim,
         )
-        Spacer(Modifier.height(5.dp))
-        SectionLabel(text = marker, color = markerColor)
     }
 }
 
@@ -553,14 +522,14 @@ private fun LinkPanel(
                 enabled = hasAddress,
                 variant = McButtonVariant.OUTLINE,
                 subtitle = if (hasAddress) null else strings.relayNotReady,
-                height = 52.dp,
+                height = 46.dp,
             )
             TacticalButton(
                 text = if (qrVisible) strings.hideQr else strings.showQr,
                 onClick = onToggleQr,
                 modifier = Modifier.weight(1f),
                 variant = McButtonVariant.GHOST,
-                height = 52.dp,
+                height = 46.dp,
             )
         }
         if (qrVisible) {
@@ -621,8 +590,11 @@ private fun ChecklistPanel(snapshot: PreflightSnapshot) {
                 label = check.label,
                 statusText = strings.checkStatus(check.status),
                 color = checkStatusColor(check.status),
-                detail = check.detail,
+                detail = check.detail.takeIf {
+                    check.status != CheckStatus.PASS || check.id == "gnss"
+                },
                 hollowLamp = check.status == CheckStatus.DISCONNECTED,
+                compact = true,
             )
         }
     }
