@@ -26,7 +26,7 @@ object ZhUiStrings : UiStrings {
     // ───────────────────────── 系统交互（Toast / 分享） ─────────────────────────
     override val toastCopied = "已复制"
     override val toastNothingToCopy = "没有可复制的内容"
-    override val toastReturnToAutoRejected = "归还自动被拒绝：识别数据过期或不可用"
+    override val toastReturnToAutoRejected = "暂时不能归还自动：识别数据过期或不可用"
     override val copyLabelAddress = "DG-LAB V4 连接地址"
     override val shareSubjectLogs = "MotionController 日志"
     override val shareSubjectDiagnostics = "MotionController 诊断报告"
@@ -104,7 +104,7 @@ object ZhUiStrings : UiStrings {
     override val detailModelLoaded = "模型已加载"
     override val detailLoadingModel = "正在加载模型…"
     override val detailScalerCalibrated = "参数已校准"
-    override val detailScalerInvalid = "scaler.json 无效 — 识别结果不可信"
+    override val detailScalerInvalid = "scaler.json 无效，识别结果不可用"
     override val detailLoadingScaler = "正在加载归一化参数…"
     override val detailFixStale = "定位过期 · {0}"
     override val detailNoFix = "暂无定位"
@@ -158,10 +158,9 @@ object ZhUiStrings : UiStrings {
     override val waitingForRecognition = "等待识别"
 
     // ───────────────────────── OPERATION ─────────────────────────
-    override val warnRecognitionPausedTitle = "识别已暂停 — 输出强制归零"
+    override val warnRecognitionPausedTitle = "识别已暂停，输出已归零"
     override val warnRecognitionPausedBody =
-        "控制会话进行中但超过 3 秒没有新的识别结果（如息屏、传感器暂停）。" +
-            "控制保持启用但输出静默，直到新的识别结果到达。"
+        "超过 3 秒没有新的识别结果（如息屏或传感器暂停）。输出已归零，收到新结果后继续。"
     override val engineFaultTitle = "引擎故障"
     override val tagAuto = "自动"
     override val tagManual = "人工"
@@ -173,13 +172,13 @@ object ZhUiStrings : UiStrings {
     override val motionMode = "人体状态"
     override val controlAuthority = "控制权"
     override val authorityAutoDesc = "按识别到的人体状态自动映射强度。"
-    override val authorityManualDesc = "使用手动选择；模型仍持续识别。"
+    override val authorityManualDesc = "按手动选择输出，模型仍在后台识别。"
     override val takeManualControl = "接管控制"
-    override val takeManualDisabledEstop = "急停锁存，控制会话已挂起"
-    override val takeManualArmedNote = "立即生效 · 输出仍受斜率限制"
+    override val takeManualDisabledEstop = "急停中，暂不能接管"
+    override val takeManualArmedNote = "立即生效，输出会平滑渐变"
     override val returnToAuto = "归还自动"
     override val returnToAutoSubtitle = "交回模型自动控制"
-    override val controlSuspendedEstop = "控制会话已因急停挂起。"
+    override val controlSuspendedEstop = "急停中，控制已暂停。"
     override val outputProfile = "输出概况"
     override val outBase = "基准"
     override val outOffset = "偏移"
@@ -195,8 +194,7 @@ object ZhUiStrings : UiStrings {
     override val appReported = "APP 上报"
     override val manualOffsetLimit = "手动偏移 ±{0}"
     override val outputLayersNote =
-        "计算值是软件求和结果，下发目标是控制器设定点，APP 上报是 DG-LAB APP 回传的强度；" +
-            "三者来源不同，不能互相替代。"
+        "计算值、下发目标和 APP 上报来自不同环节，数值可能不同。"
     override val systemReadiness = "系统就绪"
     override val controlLink = "控制链路"
     override val motionEngine = "运动引擎"
@@ -215,25 +213,25 @@ object ZhUiStrings : UiStrings {
     override val startSubtitle = "按{0}映射输出"
     override val stopSubtitle = "正常停止 · 输出归零"
     override val emergencyStop = "急停"
-    override val estopSubtitleOnline = "立即归零 + 清除 · 随时可用"
-    override val estopSubtitleOffline = "链路离线 — 仅本地锁存"
+    override val estopSubtitleOnline = "立即归零并清除任务"
+    override val estopSubtitleOffline = "链路离线 · 仅锁存急停"
     override val estopLatched = "急停锁存"
     override val resetRequired = "需要复位"
     override val estopValueIssued = "已发出"
     override val resetEstop = "解除急停"
-    override val resetEstopSubtitle = "仅清除锁存 — 需重新走启动流程"
+    override val resetEstopSubtitle = "解除锁存后，需重新开始控制"
 
     // ───────────────────────── E-STOP 全屏紧急模式 ─────────────────────────
     override val emergencyTitle = "紧急停机"
     override val emergencyActivated = "紧急停机已触发"
     override val emergencyBorderTop = "/// 紧急停机 /// 紧急停机 /// 紧急停机 ///"
     override val emergencyBorderBottom = "/// 急停锁存 /// 需要复位 ///"
-    override val emergencySessionSuspended = "控制会话已暂停"
+    override val emergencySessionSuspended = "控制已暂停"
     override val emergencySessionSuspendedBody =
-        "安全锁存已触发。普通控制输出被锁定，无法启动。"
-    override val emergencyControlLocked = "普通操作已锁定"
+        "急停已锁存。完成复位前，无法继续控制。"
+    override val emergencyControlLocked = "调整已锁定"
     override val emergencyControlLockedBody =
-        "开始/停止、自动/人工接管、强度、波形与输出配置在紧急模式下均不可用。"
+        "急停期间不能接管控制、调整强度或修改波形。"
     override val emergencyCommandChain = "停止命令传递"
     override val emergencyNodeCommand = "停止命令"
     override val emergencyNodeFrames = "控制帧"
@@ -245,45 +243,45 @@ object ZhUiStrings : UiStrings {
     override val emergencyStatusAcked = "已确认"
     override val emergencyStatusFailed = "失败"
     override val emergencyStatusNotSent = "未发出"
-    override val emergencyStatusUnverified = "无法验证"
-    override val emergencyDeviceUnverified = "设备停机状态无法验证"
+    override val emergencyStatusUnverified = "未确认"
+    override val emergencyDeviceUnverified = "无法确认设备已停止"
     override val emergencyDeviceUnverifiedBody =
-        "本工程没有 BLE 级停止回执：APP 确认不等于设备已物理停止。请以设备实际状态为准。"
+        "应用收不到设备的 BLE 回执。APP 确认只说明指令已处理，请确认设备已经停止。"
     override val emergencyLinkStatus = "链路状态"
     override val emergencyLinkRelay = "中继"
     override val emergencyLinkApp = "DG-LAB APP"
     override val emergencyLinkDevice = "设备"
     override val emergencyLinkIntensity = "强度 A · 目标 / 估计 / APP 上报"
     override val emergencyResetSection = "复位"
-    override val emergencyResetHint = "复位急停只清除锁存，不会自动恢复控制输出。"
-    override val emergencyResetBlocked = "当前无法复位"
+    override val emergencyResetHint = "复位只解除急停，不会自动开始输出。"
+    override val emergencyResetBlocked = "暂时无法复位"
     override val emergencyResetDialogTitle = "复位紧急锁存？"
     override val emergencyResetDialogBody =
-        "应用会重新下发停止命令、等待 DG-LAB APP 回执，然后执行启动自检；不会启动控制输出。" +
-            "设备 BLE 级确认不可用，请同时确认设备实际状态。"
+        "复位会重发停止指令、等待 APP 回执并完成自检，不会开始输出。" +
+            "应用无法读取设备 BLE 状态，请同时确认设备已停止。"
     override val emergencyResetRequested = "复位请求已提交"
     override val emergencyResetting = "正在复位 · 重新下发停止命令"
     override val emergencySelfChecking = "启动自检中"
     override val emergencyResetFailed = "复位失败"
     override val emergencyResetRetry = "重试复位"
-    override val emergencyResetProgressNote = "所有检查通过前，急停锁存保持有效。"
-    override val emergencyCannotLeave = "复位前不可退出紧急模式。"
+    override val emergencyResetProgressNote = "所有检查通过后才会解除急停。"
+    override val emergencyCannotLeave = "复位完成前，急停页面会保持显示。"
     override val emergencyReissueStop = "重新下发停止命令"
     override val emergencyRetryRelay = "重试中继"
     override val emergencyNoDeviceAck = "无 BLE 回执"
     override val emergencyExitClearedTag = "E-STOP RELEASED"
     override val emergencyExitClearedTitle = "急停锁存已解除"
-    override val emergencyExitClearedBody = "控制输出保持关闭（DISARMED），不会自动开始控制。"
+    override val emergencyExitClearedBody = "控制保持停止，不会自动开始。"
     override val emergencyExitReinitTag = "SYSTEM REINITIALIZING"
     override val emergencyExitReinitTitle = "系统重新检查中"
     override val emergencyRestoredTag = "CONTROL SESSION RESTORED"
     override val emergencyRestoredTitle = "控制界面已恢复"
-    override val emergencyRestoredBody = "控制保持 DISARMED，请手动开始控制。"
+    override val emergencyRestoredBody = "控制尚未启动，准备好后请手动开始。"
     override val recoveryCheckControlSession = "控制会话"
-    override val recoveryControlDisarmedDetail = "未启动控制（DISARMED）"
+    override val recoveryControlDisarmedDetail = "未启动控制"
     override val recoveryControlActiveDetail = "控制仍在运行"
     override val recoveryPassCount = "{0} / {1} 项通过"
-    override val recoverySessionNote = "检查现有连接会话；不会重启服务或重新握手。"
+    override val recoverySessionNote = "检查当前连接，不会重启服务或重新配对。"
     override val recoveryCheckingTag = "检查中"
     override val resetCheckService = "本地服务"
     override val resetCheckRelay = "V4 中继"
@@ -294,28 +292,27 @@ object ZhUiStrings : UiStrings {
     override val resetCheckModel = "运动识别模型"
     override val resetCheckScaler = "归一化参数"
     override val resetCheckDeviceConfirm = "设备停机确认"
-    override val resetFailServiceOffline = "本地服务未运行，无法执行安全复位。"
+    override val resetFailServiceOffline = "本地服务未运行，暂时无法复位。"
     override val resetFailRelayOffline = "V4 中继未运行。"
     override val resetFailAppNotConnected =
-        "DG-LAB APP 未连接，停止命令无法下发或确认；设备可能仍在输出，请先恢复连接。"
+        "DG-LAB APP 未连接，停止指令无法送达或确认。设备可能仍在运行，请先重新连接 APP。"
     override val resetFailDeviceNotConnected =
-        "郊狼主机未连接，无法确认停止命令已送达；请先重新连接设备。"
+        "郊狼设备未连接，停止指令无法确认。请先重新连接设备。"
     override val resetFailStopNotSent = "停止命令未能送达链路。"
-    override val resetFailStopNotAcked = "APP 未确认停止命令，复位已中止，锁存保持有效。"
-    override val resetFailModelNotReady = "运动识别模型未就绪，启动自检失败。"
-    override val resetFailScalerInvalid = "归一化参数无效，启动自检失败。"
-    override val resetFailLinkReplaced = "复位期间中继/链路被替换，复位已中止，锁存保持有效。"
-    override val resetFailUnknown = "复位流程发生未知错误，锁存保持有效。"
+    override val resetFailStopNotAcked = "APP 未确认停止指令，复位已中止，急停仍保持锁存。"
+    override val resetFailModelNotReady = "运动识别模型未就绪，无法完成自检。"
+    override val resetFailScalerInvalid = "归一化参数无效，无法完成自检。"
+    override val resetFailLinkReplaced = "复位期间连接发生了变化，已中止，急停仍保持锁存。"
+    override val resetFailUnknown = "复位时发生未知错误，急停仍保持锁存。"
     override val checkEstopRecovery = "急停恢复"
     override val detailEstopRecoveryUnverified =
-        "锁存已解除，但设备停机状态无法通过 BLE 验证；启动控制前请确认设备已停止。"
+        "急停已解除，但应用无法确认设备是否停止。再次开始前请先检查设备。"
 
     // ───────────────────────── 本地波形（WavePanel） ─────────────────────────
     override val wavePanelTitle = "强度包络"
-    override val wavePanelShortNote = "本地强度包络 · 不是设备脉冲波形"
+    override val wavePanelShortNote = "本地强度包络 · 本机合成"
     override val wavePanelDesc =
-        "本机合成节奏，叠加在 DG-LAB APP 波形之上；协议不支持切换 APP 波形。" +
-            "建议在 APP 端选择「连续」类波形作载波。"
+        "按设定节奏调低输出强度，叠加在 DG-LAB APP 自带的波形上。建议 APP 使用「连续」类波形。"
     override val waveStatusModulating = "调制中"
     override val waveStatusEnabled = "已启用"
     override val waveStatusOff = "关闭"
@@ -338,7 +335,7 @@ object ZhUiStrings : UiStrings {
     override val waveBaseOutput = "基础输出"
     override val waveModOutput = "调制输出"
     override val waveRemaining = "剩余"
-    override val waveArmedNote = "开始控制后生效（未开始控制时不下发任何强度）。"
+    override val waveArmedNote = "开始控制后生效；未开始控制时不会输出。"
 
     // ───────────────────────── ENGINEERING 通用 ─────────────────────────
     override val engineeringTitle = "工程模式"
@@ -370,8 +367,7 @@ object ZhUiStrings : UiStrings {
     override val multiDevice = "多机连接"
     override val restartRelayTitle = "重启中继"
     override val restartRelayBody =
-        "在所选端口重新绑定 V4 中继；控制会话会清除，targetId 保持不变。" +
-            "0.0.0.0 会把中继暴露到局域网，用于多机配对。"
+        "在当前端口重新启动中继，控制会话会断开，配对 ID 保持不变。选择 0.0.0.0 可供局域网内其他设备连接。"
     override val appConnectionAddress = "APP 连接地址"
     override val targetId = "目标 ID"
     override val clientUrl = "客户端地址"
@@ -383,19 +379,17 @@ object ZhUiStrings : UiStrings {
     override val qrGenerationFailed = "二维码生成失败"
     override val addressSemanticsTitle = "地址说明"
     override val addressSemanticsBody =
-        "此 URL 是 DG-LAB APP 的连接地址；0.0.0.0 只是绑定地址，绝不作为客户端地址展示。" +
-            "空白表示中继未启动。"
+        "这是 DG-LAB APP 连接用的地址。0.0.0.0 只是监听地址，不会作为客户端地址显示；留空表示中继未启动。"
     override val appClients = "APP 客户端"
     override val clients = "客户端数"
     override val activeSlot = "活动槽位"
-    override val noAppClient = "暂无 APP 客户端 — 等待 DG-LAB APP 接入"
+    override val noAppClient = "暂无 APP 客户端，等待 DG-LAB APP 连接"
     override val moreClients = "还有 {0} 个"
     override val routingTitle = "路由"
     override val routingBody =
-        "只有持有活动槽位的客户端会收到 device.op；每次 APP 接入都是新会话" +
-            "（注册表 / 槽位 / 估计 / 待办全部复位）。"
+        "只有当前活动槽位的客户端会收到控制指令。每次 APP 接入都会新建会话，并重置设备、估计值与待处理请求。"
     override val devicesTitle = "设备"
-    override val noDeviceSnapshot = "暂无设备快照 — 等待 APP 上报 devices.snapshot"
+    override val noDeviceSnapshot = "暂无设备快照，等待 APP 上报"
     override val deviceDetail = "类型={0} · 槽位={1}"
     override val linkDiagnostics = "链路诊断"
     override val lastOpReason = "最近操作结果"
@@ -406,7 +400,7 @@ object ZhUiStrings : UiStrings {
     override val linkErrorTitle = "链路错误"
     override val backpressureTitle = "背压"
     override val backpressureBody =
-        "发送队列满时 device.op 帧会被丢弃；急停 / 复位 / 清除帧走优先通道。"
+        "发送队列满时，普通控制帧会被丢弃；急停、复位和清除指令优先发送。"
 
     // ───────────────────────── ENGINEERING · MOTION ─────────────────────────
     override val modelPanelTitle = "模型"
@@ -414,7 +408,7 @@ object ZhUiStrings : UiStrings {
     override val modelSession = "模型会话"
     override val statusLoaded = "已加载"
     override val statusNotLoaded = "未加载"
-    override val modelSessionDetail = "端上 ONNX Runtime（先 XNNPACK，失败回退 CPU）"
+    override val modelSessionDetail = "本机 ONNX Runtime（优先 XNNPACK，失败时回退 CPU）"
     override val scalerLabel = "归一化参数"
     override val statusValid = "有效"
     override val statusInvalid = "无效"
@@ -422,9 +416,9 @@ object ZhUiStrings : UiStrings {
     override val statusRunning = "运行中"
     override val statusStopped = "已停止"
     override val scalerInvalidTitle = "归一化参数无效"
-    override val scalerInvalidBody = "assets/scaler.json 不是真实训练参数；模型输出不可信。"
+    override val scalerInvalidBody = "assets/scaler.json 不是有效的训练参数，模型输出不可用。"
     override val pipelineErrorTitle = "管线错误"
-    override val stableClassPanel = "稳定类别（模型）"
+    override val stableClassPanel = "稳定类别"
     override val tagStable = "已稳定"
     override val tagAwaiting = "等待中"
     override val modelIndex = "模型索引"
@@ -432,7 +426,7 @@ object ZhUiStrings : UiStrings {
     override val effectiveClassLabel = "生效类别"
     override val mappingSourceLabel = "映射来源"
     override val manualOverrideActiveTitle = "人工接管生效"
-    override val manualOverrideActiveBody = "输出使用人工类别索引 {0}；上方模型稳定类别仅供参考。"
+    override val manualOverrideActiveBody = "当前按人工类别 {0} 输出，上方稳定类别仅作参考。"
     override val currentPrediction = "ONNX 原始输出"
     override val predictedClass = "原始预测类别"
     override val confidence = "置信度"
@@ -442,19 +436,19 @@ object ZhUiStrings : UiStrings {
     override val windowEndValue = "{0} ms（elapsed）"
     override val windowNoticeTitle = "识别窗口"
     override val windowNoticeBody =
-        "每 150 帧一个识别窗口（步长 50，约 1 秒）；置信度是预测类别的 softmax 概率。"
+        "每 150 帧计算一次（步长 50 帧，约 1 秒）。置信度是预测类别的 softmax 概率。"
     override val classProbabilities = "类别概率（EMA）"
     override val emaNoticeTitle = "EMA"
-    override val emaNoticeBody = "条形图显示映射层使用的概率 EMA（probEma={0}），不是原始 logits。"
+    override val emaNoticeBody = "此处是映射使用的概率 EMA（probEma={0}），与原始 logits 不同。"
     override val classIndexMap = "类别索引对照"
     override val classBaseValue = "{0} · 基准 {1}"
     override val imuGnssPanel = "IMU / GNSS"
     override val gyroLabel = "陀螺仪"
     override val statusAvailable = "可用"
     override val statusMissing = "缺失"
-    override val gyroMissingDetail = "陀螺特征降级；静止修正规则无法评估"
+    override val gyroMissingDetail = "陀螺数据缺失，特征已降级，静止修正不会生效"
     override val rotationVector = "旋转矢量"
-    override val rotationMissingDetail = "横滚 / 俯仰 / 偏航派生特征强制为 0"
+    override val rotationMissingDetail = "横滚、俯仰、偏航特征按 0 处理"
     override val gnssFix = "GNSS 定位"
     override val gnssFixDetail = "曾定位={0} · 年龄={1}"
     override val gnssSpeedLabel = "GNSS 速度"
@@ -463,7 +457,7 @@ object ZhUiStrings : UiStrings {
     override val gpsEverFix = "曾获得定位"
     override val gnssWarningTitle = "GNSS 提示"
     override val gnssWarningBody =
-        "GNSS 过期或不可用时速度特征按 0 输入；无定位时静止（含载具行驶）识别准确率可能下降。"
+        "GNSS 过期或不可用时，速度按 0 处理。没有定位时，静止和乘车状态可能识别不准。"
     override val inferencePipeline = "推理管线"
     override val bufferedFrames = "缓冲帧数"
     override val lastInference = "最近推理耗时"
@@ -473,52 +467,51 @@ object ZhUiStrings : UiStrings {
     override val statusActive = "活跃"
     override val statusEnabled = "已启用"
     override val statusDisabled = "已禁用"
-    override val recognitionPausedDetail = "看门狗：超过 3 秒无新识别结果；映射复位，强度强制归零"
+    override val recognitionPausedDetail = "超过 3 秒没有新的识别结果，映射已复位，输出归零"
     override val restOverrideLabel = "静止修正"
     override val statusInactive = "未激活"
     override val restRuleTitle = "静止修正规则"
     override val restRuleBody =
-        "陀螺均值 < {0} rad/s 且加速度标准差 < {1} m/s²、连续 {2} 个窗口时，" +
-            "步行 / 骑行预测强制判为静止；汽车 / 火车已并入静止（载具）类。"
+        "连续 {2} 个窗口中，陀螺均值低于 {0} rad/s 且加速度标准差低于 {1} m/s² 时，" +
+            "步行或骑行改为静止。汽车、火车已并入静止类。"
     override val recognitionPausedTitle = "识别已暂停"
     override val recognitionPausedBody =
-        "超过 3 秒没有新的识别结果（息屏 / 传感器暂停）；强度强制归零；" +
-            "新结果到达后恢复映射，但不会自动重新开始控制。"
+        "超过 3 秒没有新的识别结果（息屏或传感器暂停），输出已归零。" +
+            "新结果到达后恢复映射，控制不会自动重新开始。"
 
     // ───────────────────────── ENGINEERING · OUTPUT ─────────────────────────
-    override val waveNotImplementedTitle = "不支持向设备下发波形 / 频率"
+    override val waveNotImplementedTitle = "设备波形由 DG-LAB APP 控制"
     override val waveNotImplementedBody =
-        "本应用只向设备发送强度指令；不会下发波形预设、脉宽、频率、持续时间或节拍参数。" +
-            "OPERATION 的本地强度包络只对强度做向下调制，不是设备波形。"
+        "本应用只向设备发送强度指令，不设置波形、脉宽、频率或持续时间。" +
+            "运行控制页的「强度包络」只调低输出强度，不会改变设备波形。"
     override val supportedOps = "支持的设备指令"
     override val opAddIntensity = "AddIntensity — 相对增量"
     override val opSetIntensity = "SetIntensity — 绝对值，仅接受 v=0"
     override val opClear = "device.op.clear — 清除全部任务"
     override val notSentTitle = "不下发"
-    override val notSentBody = "本应用协议层没有设备波形 / 频率 / 持续时间字段，因此这里不提供相关控件；本地强度包络请在 OPERATION 调整。"
+    override val notSentBody = "V4 协议没有波形或频率字段，这里不提供相关控件。需要强度包络请到运行控制页调整。"
     override val channelIntensity = "通道强度"
     override val valueLabel = "数值"
     override val channelA = "通道 A"
     override val channelB = "通道 B"
     override val estimated = "估计值"
-    override val threeValuesTitle = "三个数值来源不同"
+    override val threeValuesTitle = "三种读数的区别"
     override val threeValuesBody =
-        "下发目标 = 控制器最近一次下发的设定点；估计值 = 控制器侧闭环估计" +
-            "（AddIntensity 累计 / APP 上报覆盖）；APP 上报 = APP 回传的强度（null = 尚未上报）。" +
-            "三者都不是 BLE 级设备确认。"
+        "下发目标：控制器最近一次设定的强度。估计值：结合累计增量与 APP 上报估算的当前值。" +
+            "APP 上报：APP 回传的强度，未上报时为空。以上都是软件侧读数，不是设备端确认。"
     override val mappingTarget = "映射目标"
     override val appliedSlew = "实际下发（斜率平滑）"
     override val classBasePanel = "类别基准强度（0-100）"
     override val classBaseTitle = "类别基准"
     override val classBaseBody =
-        "目标 = clamp(类别基准[生效类别] + 手动偏移, 0, 安全上限)；松开滑杆时生效并持久化。"
+        "目标 = 类别基准 + 手动偏移，限制在 0 到安全上限之间。松开滑杆后生效并保存。"
     override val manualOffsetPanel = "手动偏移"
     override val offsetLimitLabel = "偏移（±{0}）"
     override val manualOffsetTitle = "手动偏移"
-    override val manualOffsetBody = "叠加在类别基准之上并受安全上限钳制，永远不会绕过安全限制；立即生效。"
+    override val manualOffsetBody = "在类别基准上叠加，并受安全上限限制。修改后立即生效。"
     override val safetyMaxPanel = "安全上限"
     override val safetyLimitLabel = "安全上限值"
-    override val safetyLimitBody = "所有映射目标的硬性钳制（0-200；建议舒适区 ≤80）；随整份映射配置持久化。"
+    override val safetyLimitBody = "所有输出目标的统一上限（0–200，建议不超过 80），随映射配置保存。"
     override val mappingParams = "映射参数（只读）"
     override val manualLimit = "手动偏移限幅"
     override val switchWindows = "切换窗口数"
@@ -530,7 +523,7 @@ object ZhUiStrings : UiStrings {
     override val restWindows = "静止窗口数"
     override val restClasses = "静止修正类别"
     override val readOnlyTitle = "只读"
-    override val readOnlyBody = "这些映射系数在本版本没有编辑入口；本页只能调整类别基准、手动偏移与安全上限。"
+    override val readOnlyBody = "这些系数暂不支持在此修改；本页只能调整类别基准、手动偏移与安全上限。"
     override val localWavePanel = "本地波形（强度包络）"
     override val enabledLabel = "已启用"
     override val shapeLabel = "形状"
@@ -539,8 +532,8 @@ object ZhUiStrings : UiStrings {
     override val gainBaseLabel = "增益 / 基础"
     override val protocolLimitTitle = "协议限制"
     override val protocolLimitBody =
-        "V4 只提供强度指令（t=3 / t=7 v=0 / clear），无法切换 DG-LAB APP 的脉冲波形。" +
-            "本地波形是叠加在 APP 波形之上的强度包络；编辑入口在「运行控制」页。"
+        "V4 只有强度指令（t=3 / t=7 v=0 / clear），波形由 DG-LAB APP 决定。" +
+            "这里的强度包络只是本地调制，编辑入口在「运行控制」页。"
 
     // ───────────────────────── ENGINEERING · DIAGNOSTICS ─────────────────────────
     override val reportExport = "报告 / 导出"
@@ -555,7 +548,7 @@ object ZhUiStrings : UiStrings {
     override val diagnostics = "诊断报告"
     override val reportNoticeTitle = "报告"
     override val reportNoticeBody =
-        "诊断报告渲染当前 UiState 快照与最近日志缓冲；「导出」用系统分享面板发送同一份报告。"
+        "报告包含当前状态快照和最近日志；「导出」会通过系统分享发送同一份内容。"
     override val controlState = "控制状态"
     override val armedLabel = "已开始控制"
     override val phaseLabel = "阶段"
@@ -569,12 +562,12 @@ object ZhUiStrings : UiStrings {
     override val controllerLatch = "控制器锁存"
     override val framesQueuedLabel = "帧已入队"
     override val appAckedLabel = "APP 已回执"
-    override val appAckedDetail = "仅代表 APP 的 resp；设备确认见下方"
+    override val appAckedDetail = "只表示 APP 已处理指令"
     override val ackReason = "回执原因"
     override val issuedAt = "发出时间"
-    override val deviceUnverifiedTitle = "设备确认：未确认（无 BLE 确认通道）"
+    override val deviceUnverifiedTitle = "设备确认：无法验证"
     override val deviceUnverifiedBody =
-        "APP 回执只证明 WebSocket 对端处理了指令；郊狼设备上的 BLE 执行无法由本应用确认。"
+        "APP 回执只说明它收到了指令。郊狼设备是否执行，应用无法读取。"
     override val performance = "性能"
     override val inference = "推理"
     override val buffer = "缓冲"
@@ -594,7 +587,7 @@ object ZhUiStrings : UiStrings {
     override val recentEventsTitle = "最近事件（{0}/{1}）"
     override val noEvents = "暂无事件记录"
     override val orderTitle = "排序"
-    override val orderBody = "最新在前；来自服务 / 中继的内存日志缓冲，最多 40 行。"
+    override val orderBody = "最新在前，来自服务与中继日志，最多 40 行。"
 
     // ───────────────────────── 锁屏快捷控制（前台通知 + Quick Settings Tile） ─────────────────────────
     override val quickStatusRunning = "控制运行中 · 输出指令 {0}"
@@ -614,36 +607,39 @@ object ZhUiStrings : UiStrings {
     override val safetyManualRequired = "待确认"
     override val safetyManualAccepted = "已确认"
     override val safetyManualOpen = "查看说明"
-    override val safetyManualDialogTitle = "使用前必须了解"
+    override val safetyManualDialogTitle = "使用前请读一遍"
     override val safetyManualBody =
-        "1. 锁屏急停实验入口：控制启用后，尝试快速短按两次手机音量上键。第二次按键只有在系统确实把释放事件和再次按下事件转发给本应用时才会触发锁存急停；长按重复事件应被忽略。不同 Android 厂商可能不转发这些事件，因此必须在目标手机上验证，不能把会话已启用理解成急停已可用。\n\n" +
-        "2. 控制启用期间，音量上/下键由应用的远程音量会话占用，普通媒体音量调节可能不可用。为了让 Android 将其选作音量键目标，应用会发布一个合成的活动媒体状态，标题明确标注为控制按键路由、无音频；系统可能显示媒体控制卡片，但不会播放声音。停止控制后会释放会话。\n\n" +
-        "3. APP、中继、设备或运动识别输入失联时，应用会尝试归零并锁存停止，恢复连接不会自动继续输出。但手机进程被强制终止、系统崩溃或设备端未执行命令时，应用无法保证物理输出已经停止。设备端 BLE 停止确认目前仍不可用（DEVICE UNVERIFIED）。\n\n" +
-        "4. 急停后必须显式复位并重新启动；复位不会自动恢复输出。不要把屏幕动画、震动、APP 回执或本地强度显示当成设备已物理停止的证明。\n\n" +
-        "5. Android 的部分标准音量路径只会在系统允许音量键声音反馈时发送 ADJUST_SAME 释放标记；请分别测试音量键声音反馈开启/关闭时的按键日志。若没有释放标记，本机按键双击方案视为不可用，不要把长按重复当成替代。\n\n6. 首次使用和系统升级后，请先在不连接人体的受控测试环境中验证音量键、断开 APP/中继以及服务退出时的停止行为。不要依赖本实验方案作为唯一的物理安全措施。"
-    override val safetyManualReadCheck = "我已阅读并理解以上限制"
+        "1. 音量键急停是实验功能。控制启用后，快速短按两次音量上键可锁存急停，音量下键取消。它依赖系统把按键松开和再次按下都传给应用，部分机型不会转发。请在当前手机上先试过再用。\n\n" +
+        "2. 控制启用期间，音量键由应用占用，普通音量调节可能没有反应。系统可能显示一张媒体卡片，这是正常的，不会播放声音；停止控制后释放。\n\n" +
+        "3. APP、中继、设备或运动数据断开时，应用会尝试归零并锁存急停，重新连接不会自动恢复输出。如果应用进程被杀、系统崩溃，或设备没有执行指令，应用无法保证物理输出已经停止；蓝牙停止确认也读不到（DEVICE UNVERIFIED）。\n\n" +
+        "4. 急停后需要手动复位并重新开始控制，复位不会自动恢复输出。动画、震动、APP 回执和界面上的强度，都不能证明设备已经停止。\n\n" +
+        "5. 有些 Android 系统只在开启音量键提示音时才发送按键松开事件。请开、关提示音各试一次；如果日志里没有松开事件，双击急停在这台手机上不可用，长按也不能代替。\n\n" +
+        "6. 首次使用或系统升级后，请在不连接人体的前提下测试：音量键、断开 APP/中继、退出服务。不要把它当作唯一的停止手段。"
+    override val safetyManualReadCheck = "我已阅读并理解以上说明"
     override val safetyManualAccept = "确认并继续"
     override val volumeKeyStopTitle = "音量键急停"
     override val volumeKeyStopOff = "不可用"
     override val volumeKeyStopSessionActive = "已启用"
     override val volumeKeyStopFirstPress = "已收到第一次按键 · 松开后再按一次"
     override val volumeKeyStopInstruction = "短按音量上键两次触发急停；音量下键取消。"
-    override val volumeKeyStopCaveat = "系统可能显示媒体控制卡片；部分厂商不转发按键事件。"
+    override val volumeKeyStopCaveat = "系统可能显示媒体控制卡片；部分机型不会转发音量键。"
+    override val volumeKeyMediaTitle = "运动控制器"
+    override val volumeKeyMediaArtist = "音量键急停 · 无音频"
 
     // ───────────────────────── HyperOS 后台保活 / 连接稳定性 ─────────────────────────
-    override val batteryKeepAliveTitle = "后台运行受限"
+    override val batteryKeepAliveTitle = "后台可能被冻结"
     override val batteryKeepAliveRestrictedBody =
-        "HyperOS 可能在息屏或后台冻结应用，导致中继断连。请将省电策略设为「无限制」。"
+        "HyperOS 可能在息屏或切到后台后冻结应用，造成 APP 断连。请把省电策略设为「无限制」。"
     override val batteryKeepAliveUnknownBody =
-        "无法确认省电策略；若出现后台断连，请设为「无限制」。"
+        "读不到省电策略。如果后台时经常断连，请把它设为「无限制」。"
     override val batteryKeepAliveOk = "省电策略：无限制"
-    override val batteryKeepAliveAction = "设置为无限制"
+    override val batteryKeepAliveAction = "设为无限制"
 
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     override val lockScreenPanelTitle = "锁屏快捷控制"
     override val lockScreenPanelNote =
-        "锁屏通知和快捷操作由 Android/厂商 SystemUI 决定。Redmi K90 / HyperOS 4.0 实测：锁屏通知仍是只读卡片。" +
-            "另提供实验性的音量上键双击急停会话，但系统是否转发按键必须逐机验证；未验证前请解锁使用屏幕急停。"
+        "锁屏通知和快捷操作由系统决定。Redmi K90 / HyperOS 4.0 上，锁屏通知目前只能查看，不能点按。" +
+            "音量键急停也取决于系统是否转发按键，请先在自己的手机上试过；未确认前请解锁后用屏幕急停。"
     override val lockScreenPermissionLabel = "通知权限"
     override val lockScreenChannelLabel = "通知渠道"
     override val lockScreenTileLabel = "快速设置磁贴"
@@ -651,12 +647,12 @@ object ZhUiStrings : UiStrings {
     override val lockScreenStatusNeedsAttention = "需处理"
     override val lockScreenStatusPermissionMissing = "未授权（锁屏通知不可见）"
     override val lockScreenStatusNotificationsOff = "通知已关闭（请在系统设置中开启）"
-    override val lockScreenStatusChannelMissing = "尚未创建（前台服务启动后自动创建）"
+    override val lockScreenStatusChannelMissing = "尚未创建（启动服务后自动创建）"
     override val lockScreenStatusChannelBlocked = "已关闭（请在系统设置中开启）"
-    override val lockScreenStatusChannelLow = "重要性过低（Android 17 可能隐藏锁屏通知）"
+    override val lockScreenStatusChannelLow = "重要性过低（Android 17 可能不显示在锁屏）"
     override val lockScreenStatusChannelLockScreenHidden = "锁屏隐藏（请允许锁屏显示）"
-    override val lockScreenStatusTileHint = "可添加到快捷设置；运行中点按停止取决于厂商是否允许锁屏交互"
-    override val lockScreenStatusTileUnsupported = "请到快捷设置编辑中手动添加；锁屏交互仍取决于厂商系统"
+    override val lockScreenStatusTileHint = "可添加到快捷设置；锁屏时能否点按由系统决定"
+    override val lockScreenStatusTileUnsupported = "请在快捷设置中手动添加；锁屏时能否点按由系统决定"
     override val lockScreenActionRequestPermission = "允许通知"
     override val lockScreenActionOpenNotificationSettings = "打开通知设置"
     override val lockScreenActionOpenChannelSettings = "打开渠道设置"

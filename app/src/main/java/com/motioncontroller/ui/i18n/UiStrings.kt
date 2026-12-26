@@ -654,6 +654,9 @@ interface UiStrings {
     val volumeKeyStopFirstPress: String
     val volumeKeyStopInstruction: String
     val volumeKeyStopCaveat: String
+    /** 合成媒体会话在系统媒体卡片上的标题/副标题（无音频，仅用于音量键路由）。 */
+    val volumeKeyMediaTitle: String
+    val volumeKeyMediaArtist: String
 
     // ───────────────────────── HyperOS 后台保活 / 连接稳定性 ─────────────────────────
     val batteryKeepAliveTitle: String

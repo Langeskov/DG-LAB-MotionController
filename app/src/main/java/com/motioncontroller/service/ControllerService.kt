@@ -334,6 +334,7 @@ class ControllerService : Service() {
      * OEM routing and ADJUST_SAME-on-release behavior remain device-dependent.
      */
     private fun createVolumeKeyMediaSession() {
+        val mediaStrings = quickStrings()
         val provider = object : VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 1, 0) {
             override fun onAdjustVolume(direction: Int) {
                 handleVolumeKeyAdjustment(direction)
@@ -352,8 +353,8 @@ class ControllerService : Service() {
                 // This is a synthetic control-route state, not actual audio playback.
                 setMetadata(
                     MediaMetadata.Builder()
-                        .putString(MediaMetadata.METADATA_KEY_TITLE, "MOTION CONTROLLER")
-                        .putString(MediaMetadata.METADATA_KEY_ARTIST, "EMERGENCY KEY ROUTE · NO AUDIO")
+                        .putString(MediaMetadata.METADATA_KEY_TITLE, mediaStrings.volumeKeyMediaTitle)
+                        .putString(MediaMetadata.METADATA_KEY_ARTIST, mediaStrings.volumeKeyMediaArtist)
                         .build(),
                 )
                 setPlaybackState(volumeKeyPlaybackState(active = false))

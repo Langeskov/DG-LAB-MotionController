@@ -115,8 +115,6 @@ fun TacticalButton(
         }
     }
 }
-
-/** 妯悜鍒嗘閫夋嫨鍣紙A/B 妯″紡銆佸伐绋嬫爣绛鹃〉锛夈€?*/
 @Composable
 fun SegmentedSelector(
     options: List<String>,
