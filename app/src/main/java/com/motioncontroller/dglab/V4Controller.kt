@@ -137,6 +137,8 @@ internal class V4Controller(
     private var reportedA: Int? = null
     private var reportedB: Int? = null
     private var emergencyStopped = false
+    /** Service control loop must renew this lease; the relay ticker enforces expiry independently. */
+    private val controlLease = ControlLease(CONTROL_LEASE_TIMEOUT_MS)
     private var lastError: String? = null
 
     // 急停传递阶段（见 DglabState 注释；UI 必须区分，不能把“已发出”当成“设备已确认”）
@@ -319,6 +321,7 @@ internal class V4Controller(
             activeSlotId = null
             targetA = 0
             targetB = 0
+            controlLease.deactivate()
             estimateA = 0
             estimateB = 0
             reportedA = null
@@ -346,6 +349,25 @@ internal class V4Controller(
     }
 
     // ------------------------------------------------------------------ 对外控制面
+
+    /** 开始/结束一次控制会话的租约。只在收到显式 arm 后启用。 */
+    fun setControlLeaseActive(active: Boolean) {
+        synchronized(lock) {
+            if (active && !emergencyStopped && controlAvailableLocked()) {
+                controlLease.activate(System.nanoTime() / 1_000_000L)
+                log("控制租约已启用（${CONTROL_LEASE_TIMEOUT_MS}ms；需持续续期）")
+            } else {
+                controlLease.deactivate()
+            }
+        }
+    }
+
+    /** 控制循环续期；若 ticker 未在租约到期前看到续期，独立锁存急停。 */
+    fun renewControlLease() {
+        synchronized(lock) {
+            if (!emergencyStopped) controlLease.renew(System.nanoTime() / 1_000_000L)
+        }
+    }
 
     fun setTargetIntensity(channel: Int, target: Int) {
         if (channel != 0 && channel != 1) return
@@ -463,6 +485,7 @@ internal class V4Controller(
 
     fun emergencyStop() {
         synchronized(lock) {
+            controlLease.deactivate()
             emergencyStopped = true
             estopIssued = true
             estopIssuedAtMs = System.currentTimeMillis()
@@ -511,6 +534,7 @@ internal class V4Controller(
     fun clearEmergencyStop() {
         synchronized(lock) {
             if (!emergencyStopped) return
+            controlLease.deactivate()
             emergencyStopped = false
             estopIssued = false
             estopFramesQueued = false
@@ -652,6 +676,14 @@ internal class V4Controller(
 
     private fun tick() {
         try {
+            val leaseExpired = synchronized(lock) {
+                controlLease.consumeExpiration(System.nanoTime() / 1_000_000L)
+            }
+            if (leaseExpired) {
+                log("! CONTROL LEASE EXPIRED：控制循环未续期，锁存急停")
+                emergencyStop()
+                return
+            }
             synchronized(lock) {
                 dispatchPendingDevicesGetLocked()
                 prunePendingLocked()
@@ -1489,6 +1521,8 @@ internal class V4Controller(
         const val PULSE_MAX_PENDING_TTL_MS = 15 * 60_000L
         const val DEFAULT_TICK_MS = 100L
         const val DEFAULT_OP_INTERVAL_MS = 200L
+        /** Service lease refreshes every 100ms; a 600ms deadline tolerates short scheduling jitter. */
+        const val CONTROL_LEASE_TIMEOUT_MS = 600L
 
         /** 未决 RPC TTL：device.op 的 resp 可能延迟到任务完成，给足时间；超时只记录不影响安全 */
         const val DEFAULT_PENDING_TTL_MS = 60_000L

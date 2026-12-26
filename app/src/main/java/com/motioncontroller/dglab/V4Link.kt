@@ -60,6 +60,10 @@ class V4Link(
 
     override fun controlAvailable(): Boolean = controller.controlAvailable()
 
+    override fun setControlLeaseActive(active: Boolean) = controller.setControlLeaseActive(active)
+
+    override fun renewControlLease() = controller.renewControlLease()
+
     override fun clientUrl(hostOverride: String?): String = controller.clientUrl(hostOverride)
 
     private companion object {

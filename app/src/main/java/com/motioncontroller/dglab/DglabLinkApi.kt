@@ -65,6 +65,13 @@ interface DglabLinkApi {
     /** 当前是否具备下发条件：中继已启动 + APP 已接入 + 有可用设备 + 未急停 */
     fun controlAvailable(): Boolean
 
+    /**
+     * 控制租约：arm 后启用，控制循环周期续期；V4 控制器独立计时，租约过期即锁存急停。
+     * 默认实现留空，便于旧链路实现逐步迁移；生产 V4 实现必须覆盖。
+     */
+    fun setControlLeaseActive(active: Boolean) {}
+    fun renewControlLease() {}
+
     /** 给 DG-LAB APP 的连接地址。hostOverride 为空时用当前绑定地址（0.0.0.0 会替换为局域网 IP）。 */
     fun clientUrl(hostOverride: String? = null): String
 }
