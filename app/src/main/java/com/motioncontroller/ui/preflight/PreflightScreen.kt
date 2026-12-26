@@ -14,13 +14,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,6 +84,8 @@ fun PreflightScreen(
     onCopyAddress: () -> Unit,
     onRetryService: () -> Unit,
     onOpenEngineering: () -> Unit,
+    safetyManualAccepted: Boolean,
+    onSafetyManualAccepted: () -> Unit,
     onEnterOperation: () -> Unit,
 ) {
     val strings = rememberUiStrings()
@@ -121,7 +127,10 @@ fun PreflightScreen(
         ?: strings.criticalCheckFailed
 
     // 不可进入原因：优先 FAIL 的 detail，其次等待连接/加载的项（blocker 已按优先级排序）。
-    val blockedReason: String? = if (snapshot.canEnter) {
+    val canEnter = snapshot.canEnter && safetyManualAccepted
+    val blockedReason: String? = if (!safetyManualAccepted) {
+        strings.safetyManualRequired
+    } else if (snapshot.canEnter) {
         null
     } else {
         val blocker = snapshot.blocker
@@ -175,6 +184,11 @@ fun PreflightScreen(
                     onCopyAddress = onCopyAddress,
                 )
 
+                SafetyManualPanel(
+                    accepted = safetyManualAccepted,
+                    onAccepted = onSafetyManualAccepted,
+                )
+
                 ChecklistPanel(snapshot = snapshot)
 
                 if (snapshot.criticalFailure) {
@@ -197,7 +211,7 @@ fun PreflightScreen(
                     text = strings.enterOperation,
                     onClick = { if (!booting) booting = true },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = snapshot.canEnter,
+                    enabled = canEnter,
                     variant = McButtonVariant.PRIMARY,
                     subtitle = blockedReason,
                     height = 64.dp,
@@ -209,7 +223,7 @@ fun PreflightScreen(
         if (booting) {
             BootSequence(
                 active = true,
-                allowed = snapshot.bootSequenceAllowed,
+                allowed = snapshot.bootSequenceAllowed && safetyManualAccepted,
                 onFinished = {
                     booting = false
                     onEnterOperation()
@@ -217,6 +231,98 @@ fun PreflightScreen(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+}
+
+
+@Composable
+private fun SafetyManualPanel(
+    accepted: Boolean,
+    onAccepted: () -> Unit,
+) {
+    val strings = rememberUiStrings()
+    var showDialog by remember { mutableStateOf(false) }
+    var acknowledged by remember { mutableStateOf(false) }
+    val manualScroll = rememberScrollState()
+
+    McPanel(
+        accent = if (accepted) McColors.BlueAccent.copy(alpha = 0.35f) else McColors.Warning,
+        contentPadding = 10.dp,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(strings.safetyManualTitle, color = McColors.TextDim)
+            Spacer(Modifier.weight(1f))
+            McTag(
+                if (accepted) strings.safetyManualAccepted else strings.safetyManualRequired,
+                if (accepted) McColors.BlueAccent else McColors.Warning,
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            if (accepted) strings.safetyManualAccepted else strings.safetyManualRequired,
+            style = McType.caption,
+            color = if (accepted) McColors.TextSecondary else McColors.Warning,
+        )
+        Spacer(Modifier.height(6.dp))
+        TacticalButton(
+            text = strings.safetyManualOpen,
+            onClick = {
+                acknowledged = false
+                showDialog = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+            variant = McButtonVariant.PRIMARY,
+            height = 42.dp,
+        )
+    }
+
+    if (showDialog) {
+        AlertDialog(
+            onDismissRequest = { showDialog = false },
+            title = { Text(strings.safetyManualDialogTitle, style = McType.title) },
+            text = {
+                Column {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 340.dp)
+                            .verticalScroll(manualScroll),
+                    ) {
+                        Text(
+                            strings.safetyManualBody,
+                            style = McType.caption,
+                            color = McColors.TextPrimary,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = acknowledged,
+                            onCheckedChange = { acknowledged = it },
+                        )
+                        Text(
+                            strings.safetyManualReadCheck,
+                            style = McType.caption,
+                            color = McColors.TextSecondary,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = acknowledged && manualScroll.value >= manualScroll.maxValue,
+                    onClick = {
+                        onAccepted()
+                        showDialog = false
+                    },
+                ) {
+                    Text(strings.safetyManualAccept)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDialog = false }) {
+                    Text(strings.cancel)
+                }
+            },
+        )
     }
 }
 

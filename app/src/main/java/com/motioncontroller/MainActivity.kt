@@ -45,6 +45,7 @@ import androidx.lifecycle.lifecycleScope
 import com.motioncontroller.mapping.MappingConfig
 import com.motioncontroller.mapping.WaveConfig
 import com.motioncontroller.service.ControllerService
+import com.motioncontroller.service.SafetyManualAcknowledgement
 import com.motioncontroller.service.EstopResetPhase
 import com.motioncontroller.service.QuickControlTileService
 import com.motioncontroller.service.UiState
@@ -122,6 +123,7 @@ class MainActivity : ComponentActivity() {
     /** 展示诊断日志（独立于 UiState，仅 ENGINEERING → DIAGNOSTICS 消费；250ms 批量发布）。 */
     private var uiLogs by mutableStateOf<List<String>>(emptyList())
     private var serviceBound by mutableStateOf(false)
+    private var safetyManualAccepted by mutableStateOf(false)
     private var appVersion: String = "1.7.0"
 
     /** 快捷入口（通知/Tile）请求进入 OPERATION；组合侧 LaunchedEffect 消费后清零（Phase 5）。 */
@@ -171,6 +173,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        safetyManualAccepted = SafetyManualAcknowledgement.isAccepted(this)
         // G8：快捷 Intent 只能在首次创建时消费；配置变化/进程重建恢复时不重放旧 extra，
         // 只恢复尚未消费的待办标志（消费后为 false，因此不会在之后重建时误跳 OPERATION）。
         if (savedInstanceState == null) {
@@ -445,6 +448,11 @@ class MainActivity : ComponentActivity() {
                             onCopyAddress = { copyText(strings.copyLabelAddress, uiState.address) },
                             onRetryService = { restartEngine(uiState.bindHost, uiState.port) },
                             onOpenEngineering = openEngineering,
+                            safetyManualAccepted = safetyManualAccepted,
+                            onSafetyManualAccepted = {
+                                SafetyManualAcknowledgement.markAccepted(this@MainActivity)
+                                safetyManualAccepted = true
+                            },
                             onEnterOperation = enterOperation,
                         )
 
