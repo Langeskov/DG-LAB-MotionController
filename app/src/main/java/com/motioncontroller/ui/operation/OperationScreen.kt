@@ -147,6 +147,8 @@ fun OperationScreen(
                 if (recoveryBanner) {
                     ControlSessionRestoredBanner()
                 }
+                VolumeKeyStopPanel(state)
+
                 if (alerts.recognitionPausedWhileArmed) {
                     WarningBanner(
                         title = strings.warnRecognitionPausedTitle,
@@ -229,6 +231,47 @@ fun OperationScreen(
                 onEmergencyStop = onEmergencyStop,
             )
         }
+    }
+}
+
+
+@Composable
+private fun VolumeKeyStopPanel(state: UiState) {
+    val strings = rememberUiStrings()
+    val active = state.volumeKeyStopActive && state.armed && !state.emergencyStopped
+    McPanel(
+        accent = if (active) McColors.Warning else null,
+        contentPadding = 8.dp,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(strings.volumeKeyStopTitle, color = McColors.TextDim)
+            Spacer(Modifier.weight(1f))
+            StatusLamp(
+                color = if (active) McColors.Warning else McColors.TextDim,
+                size = 7.dp,
+            )
+            Spacer(Modifier.width(5.dp))
+            McTag(
+                if (active) strings.volumeKeyStopSessionActive else strings.volumeKeyStopOff,
+                if (active) McColors.Warning else McColors.TextDim,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (state.volumeKeyFirstPressPending && active) {
+                strings.volumeKeyStopFirstPress
+            } else {
+                strings.volumeKeyStopInstruction
+            },
+            style = McType.label,
+            color = if (state.volumeKeyFirstPressPending && active) McColors.Warning else McColors.TextPrimary,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            strings.volumeKeyStopCaveat,
+            style = McType.caption,
+            color = McColors.TextDim,
+        )
     }
 }
 
