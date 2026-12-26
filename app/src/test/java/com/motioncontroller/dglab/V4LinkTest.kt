@@ -168,6 +168,43 @@ class V4LinkTest {
     }
 
     @Test
+    fun controlLeaseExpiryLatchesEstopFromRelayTicker() {
+        val link = V4Link(tickMs = 50L).also { this.link = it }
+        link.start("127.0.0.1", 0)
+        val started = awaitState(link) { it.relayRunning && it.targetId.isNotBlank() }
+
+        val app = FakeDglabApp(URI(link.clientUrl()))
+        try {
+            assertTrue("假 APP 连接中继失败", app.connectBlocking(FakeDglabApp.TIMEOUT_MS, TimeUnit.MILLISECONDS))
+            app.awaitFrame { it.str("type") == "hello" }
+            app.awaitFrame { it.str("type") == "controller_attached" }
+
+            val devicesGet = app.awaitFrame { frame ->
+                frame.messageData()?.let { it.str("t") == "req" && it.str("m") == "devices.get" } == true
+            }.messageData()!!
+            app.replyOk(devicesGet.str("reqId"))
+            app.sendEvent("devices.snapshot", buildJsonObject {
+                put("devices", buildJsonArray {
+                    add(device(slotId = "lease-slot", intensityA = 0, intensityB = 0))
+                })
+            })
+            awaitState(link) { it.deviceReady }
+
+            link.setControlLeaseActive(true)
+            assertTrue("ARMED 租约应在控制可用时启用", link.controlAvailable())
+
+            // 不续租：Service 控制协程停摆，但 V4 ticker 仍存活，应在租约到期后独立锁存急停。
+            val stopped = awaitState(link, timeoutMs = 3_000L) { it.emergencyStopped }
+            assertTrue("租约到期应进入 E-STOP 锁存", stopped.emergencyStopped)
+            assertTrue("租约到期应记录急停请求", stopped.estopIssued)
+            assertTrue("租约到期应尝试排入 A/B 归零 + clear", stopped.estopFramesQueued)
+            assertFalse("锁存后不得继续控制", link.controlAvailable())
+        } finally {
+            app.closeQuietly()
+        }
+    }
+
+    @Test
     fun unknownTargetIdIsRejectedWithCloseCode4001() {
         val link = V4Link().also { this.link = it }
         link.start("127.0.0.1", 0)
