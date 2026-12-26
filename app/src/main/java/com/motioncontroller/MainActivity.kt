@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
     private var uiLogs by mutableStateOf<List<String>>(emptyList())
     private var serviceBound by mutableStateOf(false)
     private var safetyManualAccepted by mutableStateOf(false)
-    private var appVersion: String = "1.7.0"
+private var appVersion: String = "1.8.1"
 
     /** 快捷入口（通知/Tile）请求进入 OPERATION；组合侧 LaunchedEffect 消费后清零（Phase 5）。 */
     private var pendingOpenOperation by mutableStateOf(false)
@@ -758,7 +758,7 @@ class MainActivity : ComponentActivity() {
 
     private fun readAppVersion(): String = runCatching {
         packageManager.getPackageInfo(packageName, 0).versionName
-    }.getOrNull() ?: "1.7.0"
+}.getOrNull() ?: "1.8.1"
 
     private fun requestRuntimePermissions() {
         val required = buildList {

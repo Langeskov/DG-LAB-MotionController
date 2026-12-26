@@ -7,14 +7,15 @@ Android 本地运动识别与控制终端：`IMU/GNSS → ONNX 运动分类 → 
 
 ## 当前版本与基线（2026-12-26）
 
-- **版本**：`versionName = 1.7.0`，`versionCode = 261226`（YYMMDD 日期码）；后续未特别说明沿用该版本。
+- **版本**：`versionName = 1.8.1`，`versionCode = 261227`（YYMMDD 日期码；上一版 1.7.0 / 261226）。
 - **三分类模型**：`0 STATIONARY`（人静止；原始 `STATIONARY/CAR/TRAIN` 帧标签全部并入，载具可行驶）/ `1 WALKING` / `2 CYCLING`。ONNX 输入 `[batch,150,24]`、输出 `[batch,3]` logits（端上 softmax 并校验类别数=3）；`scaler.json` 为 `labelScheme=3class`。
 - **资产**：`assets/motion_encoder.onnx` 611,688 B，SHA-256 `8dcd86976097313ecbd2f2ec68a802813f854481553ac5876984f98504d0553e`；`assets/scaler.json` 1,972 B，SHA-256 `ca4d63b7c5a0946743e5f12ef801036fa96ddaa03dd10de73d0e45ae94bc3305`。旧五类完整备份仅在 `Motion-ml/checkpoints/legacy_5class_20261029/`；回滚旧五类须同时回滚 App 代码 + ONNX + scaler。
 - **Phase 8（当前版本新增）**：首次使用安全说明（必须滚动阅读+勾选确认，`arm()` 二次校验）；**锁屏实体音量上键短按两次 E-STOP 锁存**（`MediaSession` + 远程 `VolumeProvider`，失败关闭；仅硬件音量上键，需真机验证）；600 ms 控制租约 + 3 s 失效预测改为锁存急停；APP/设备/控制循环失效本地锁存；**HyperOS 后台保活检测与一键「省电策略→无限制」入口**、进程冻停诊断、`devices.get` 重试、后台被销毁后回前台自动重启服务。详见 [Phase 8 报告](docs/phase8-volume-key-failsafe.md) 与 [连接稳定性诊断](docs/connection-reliability-hyperos-2026-12-26.md)。
+- **Phase 9（1.8.1 新增）**：PRE-FLIGHT / OPERATION / ENGINEERING 页面过渡改为淡入 + 小幅水平位移（前进/返回方向相反，遵循 Reduce Motion）；START/STOP 指示灯颜色与状态文字短过渡；E-STOP 进出为零时长切换、系统栏立即警报色；**静止证据门**把连续两个低能量窗口的 WALKING/CYCLING 稳定类别修正为 STATIONARY（陀螺均值<0.02 rad/s 且加速度模长标准差<0.06 m/s²，两者同时成立；缺任一传感器不提供静止证据；不依赖 GNSS 低速），旧默认 `{CYCLING}` 自动迁移为 `{WALKING,CYCLING}`，显式空/自定义集合保留。工程页把模型输出明确标为「ONNX 原始输出」。详见 [Phase 9 报告](docs/phase9-ui-transition-and-stillness-guard.md)。
 - **最终产物（arm64-v8a only，2026-12-26 Phase 8 修复后构建；SHA-256 见[构建与校验](#构建--测试--校验)）**：
   - debug：`app/build/outputs/apk/debug/app-debug.apk`（可用 Android debug 签名直接安装）；
   - release：`app/build/outputs/apk/release/app-release-unsigned.apk`（**未签名**验证包，不可发布/分发）。
-- **当前验证范围（重要）**：Phase 7 在 x86_64 模拟器完成 R8 release 测试副本的锁屏/Tile/ONNX/二维码/复位/保活验证；**Redmi K90 PM（HyperOS OS4.0 / Android 17 / arm64）实机**用 R8 release 测试签名包完成 PRE-FLIGHT、真实 IMU/GNSS 推理、人工接管、强度包络、START/STOP、E-STOP 复位恢复、ENGINEERING/诊断，以及 Phase 8 的**实体音量上键双击锁屏 E-STOP（真实硬件按键）**、首次安全说明、APP 断连失效锁存、服务自动重启验证。**HyperOS 锁屏普通通知按钮仍不可达**（只读卡片；解锁通知栏长按可用）；**HyperOS 会把未设「无限制」的应用在后台/息屏冻结，导致偶发无法连接**——已加入检测/入口并验证「省电策略→无限制」可阻止冻结。**生产签名、真实 DG-LAB APP+BLE 物理停止确认仍未做。**
+- **当前验证范围（重要）**：Phase 7 在 x86_64 模拟器完成 R8 release 测试副本的锁屏/Tile/ONNX/二维码/复位/保活验证；**Redmi K90 PM（HyperOS OS4.0 / Android 17 / arm64）实机**用 R8 release 测试签名包完成 PRE-FLIGHT、真实 IMU/GNSS 推理、人工接管、强度包络、START/STOP、E-STOP 复位恢复、ENGINEERING/诊断，以及 Phase 8 的**实体音量上键双击锁屏 E-STOP（真实硬件按键）**、首次安全说明、APP 断连失效锁存、服务自动重启验证；Phase 9（1.8.1）在真机验证页面转场/Reduce Motion/E-STOP 零时长切换/START 指示过渡，以及静止 20s 观察与**用户手持真实步行 8–10s**（识别 WALKING、target 10、高能量未被静止门误压；放回静止后回 STATIONARY/target 0）。**HyperOS 锁屏普通通知按钮仍不可达**（只读卡片；解锁通知栏长按可用）；**HyperOS 会把未设「无限制」的应用在后台/息屏冻结，导致偶发无法连接**——已加入检测/入口并验证「省电策略→无限制」可阻止冻结。**生产签名、真实 DG-LAB APP+BLE 物理停止确认仍未做。**
 
 ## 功能与安全语义
 
@@ -24,12 +25,12 @@ Android 本地运动识别与控制终端：`IMU/GNSS → ONNX 运动分类 → 
 ### OPERATION（运行控制）
 - GNSS 地面速度：`LIVE / STALE / UNAVAILABLE`；>2s 无有效定位速度按 0 特征，界面诚实标注非实时。
 - 当前/稳定运动类别、AUTO / MANUAL OVERRIDE（人工选类别参与映射，公式与上限不变；归还自动要求预测新鲜）。
-- 映射：`target = clamp(classBase[pred] + manualOffset, 0, safetyMax)`；默认 `classBase=[0,10,20]`、offset ±40、safetyMax 60、上升/下降 slew 20/60 per s、EMA 0.4、连续 2 窗口切换；REST 仅纠正“静止却判 CYCLING”：`gyroMean<0.02 rad/s` 且 `accStd<0.06 m/s²` 连续 2 窗口 → STATIONARY。旧 5 项 `classBase` 自动回退默认。
+- 映射：`target = clamp(classBase[pred] + manualOffset, 0, safetyMax)`；默认 `classBase=[0,10,20]`、offset ±40、safetyMax 60、上升/下降 slew 20/60 per s、EMA 0.4、连续 2 窗口切换；**静止证据门**：连续 2 个窗口同时满足 `gyroMean<0.02 rad/s` 且 `accStd<0.06 m/s²` 时，WALKING/CYCLING 稳定类别修正为 STATIONARY（`restOverrideActive=true`，目标 0）；不依赖 GNSS 低速，缺陀螺仪或加速度计时不提供静止证据，避免把慢速步行/骑行压成静止或把传感器缺失当静止。旧 5 项 `classBase` 自动回退默认。
 - START / STOP 状态与阻塞原因；本地**强度包络**（FLAT/SINE/TRIANGLE/SQUARE/SAWTOOTH/BURST，增益 ∈[0,1] 只向下调制）——**不是 APP 脉冲波形控制**；V4 外部只有强度指令，脉冲波形由 DG-LAB APP 负责。
 - 未 arm / APP 未连 / 断连 / 急停 → 立即归零停发；armed 但 >3s 无新预测（死手看门狗）→ **锁存 E-STOP**（不再只是暂停，迟到预测不能静默恢复输出）；600 ms 控制租约由 V4 ticker 独立检查。
 
 ### ENGINEERING（工程与诊断）
-CONNECTION / MOTION / OUTPUT / DIAGNOSTICS：三类实时概率、连接/映射/波形诊断、统一 120 行日志环、分享诊断、语言切换、锁屏就绪面板（通知权限/渠道/磁贴）、**HyperOS 后台保活/省电策略状态与设置入口**。
+CONNECTION / MOTION / OUTPUT / DIAGNOSTICS：三类实时概率、连接/映射/波形诊断、统一 120 行日志环、分享诊断、语言切换、锁屏就绪面板（通知权限/渠道/磁贴）、**HyperOS 后台保活/省电策略状态与设置入口**；模型原始输出明确标记为「ONNX 原始输出」，稳定/生效类别与静止修正状态单独显示；静止规则说明同步为步行/骑行。
 
 ### E-STOP 急停
 - 全屏紧急页 + 跨进程锁存（独立安全 prefs `motion_controller_safety`，已排除云备份/设备迁移；清数据/卸载仍会绕过，旧版锁存首次启动自动迁移）。
@@ -71,27 +72,28 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 ```
 
 - **R8 / ProGuard**：`release.optimization.enable=true`，不使用实验性 `packageScope`；完整 R8（shrink/optimize/obfuscate + 资源优化）已启用。自有规则 `app/src/main/keepRules/*.keep`：`ort.keep` 保留 `ai.onnxruntime.**`（JNI 字面绑定必需）；`app.keep` 保留清单组件构造器与应用枚举成员名。构建 0 警告；映射归档于 `build/perf/phase7-r8-mapping/`（gitignored，发布后用于 retrace）。
-- **APK 校验**：`tools\verify_apk.py <apk> --aapt2 <aapt2.exe> --expect-version-name 1.7.0 --expect-version-code 261226`（默认要求仅 arm64；模拟器包加 `--allow-extra-abis`）。另用 `zipalign -c -P 16 -v 4 <apk>` 检查 16KB 对齐。
+- **APK 校验**：`tools\verify_apk.py <apk> --aapt2 <aapt2.exe> --expect-version-name 1.8.1 --expect-version-code 261227`（默认要求仅 arm64；模拟器包加 `--allow-extra-abis`）。另用 `zipalign -c -P 16 -v 4 <apk>` 检查 16KB 对齐。
 - 离线/卡顿时可加 `--offline --no-daemon --no-configuration-cache`；APK 体积异常先 `:app:clean`。全量 `:app:lintDebug` 当前未纳入验证基线（`assembleRelease` 仅跑 `lintVitalRelease`，通过）。
 
-**最终产物（arm64-only，1.7.0 / 261226）**
+**最终产物（arm64-only，1.8.1 / 261227）**
 
 | 产物 | 大小 | SHA-256 |
 |---|---:|---|
-| debug `app-debug.apk` | 66,320,054 B（63.25 MiB） | `84f34af66ca5d8d0a5fdeb664d8e57ff78a088d13b45cf8905f54ed2bfe3c958` |
-| release `app-release-unsigned.apk` | 37,599,799 B（35.86 MiB） | `1ded25ee0c24f52153636f7848740167d19a163b4221c19a3749553ce66c1ce4` |
+| debug `app-debug.apk` | 66,221,266 B（63.15 MiB） | `1f843b32c01c24ff448074926281893922bf1eb0b04d98715a9ca1c0cd856dd0` |
+| release `app-release-unsigned.apk` | 37,632,567 B（35.89 MiB） | `ac07f4705d3da0da9d14bf24ce862a05ab860a2d1fadfa91c93b646f21ea018b` |
 
 > release 仍是**未签名**验证包（无生产 keystore/CI/正式分发）；debug 由 Android 标准 debug keystore 签名。数据契约/模型评测/补采工具见的 [数据契约](docs/data-contract.md) 与 [模型更新报告](docs/model-update-2026-12-26.md)。
 
 ## 验证状态
 
-**已验证（2026-12-26，Phase 8 + 连接可靠性修复后）**
-- JVM：**345 tests / 53 suites / 0 failures / 0 errors / 0 skipped**（新增安全说明/音量键策略/租约/历史缓冲/诊断/电池策略/进程停顿/`devices.get` 重试等测试；修复了 `V4ControllerEstopPhaseTest` 的 `devices.get` 回执时序竞态）。
-- R8：完整 release 构建成功、无 R8 警告；当前 release APK 37,599,799 bytes；应用及 ORT/Java-WebSocket/zxing 均实际裁剪/混淆；`lintVitalRelease` 通过。
+**已验证（2026-12-26，Phase 9 / 1.8.1 后）**
+- JVM：**347 tests / 53 suites / 0 failures / 0 errors / 0 skipped**（Phase 9 新增/更新静止证据门、真实步行不被误拦截、旧默认 `{CYCLING}` 配置迁移、显式空集合保留等测试；Phase 8 的安全说明/音量键策略/租约/电池策略/进程停顿/`devices.get` 重试等测试保留）。
+- R8：完整 release 构建成功、无 R8 警告；当前 release APK 37,632,567 bytes；应用及 ORT/Java-WebSocket/zxing 均实际裁剪/混淆；`lintVitalRelease` 通过。
 - 原生/产物：debug/release `tools/verify_apk.py` 通过、仅 arm64、三 arm64 `.so` 哈希与 16KB 对齐通过、`zipalign -c -P 16` 通过；模型/scaler 哈希与三分类契约通过。
 - **Phase 8 音量键急停（AOSP Android 17 x86_64 模拟器，R8 release 测试签名副本）**：首次安全说明门禁（未确认无法进入）；单按 pending + 释放标记；长按重复忽略；音量下取消；双击 → E-STOP 锁存 + A/B 归零/clear 全部 ACK；人工 WALKING 非零输出中急停；**安全 PIN 锁屏下双击音量上键触发 E-STOP**；正常 STOP 释放合成会话；APP 断连本地锁存、复位阻断/重连复位；`333 tests / 50 suites` 当次通过。详见 [Phase 8 报告](docs/phase8-volume-key-failsafe.md) §7。
 - **Phase 8 真机（Redmi K90 PM / HyperOS OS4.0 / Android 17 / arm64，R8 release 测试签名包，Fake APP）**：单按/长按/音量下取消（解锁）；双击 E-STOP（解锁 + 人工 WALKING 非零输出）；**用户真实硬件音量上键在 HyperOS 锁屏成功触发 E-STOP 锁存**（锁屏仍显示 E-STOP LATCHED，解锁后紧急页；A/B 归零+clear ACK）；锁屏下 adb 注入音量键被 SystemUI 忽略（只证明自动化限制，不代表实体键失败）；正常 STOP；APP 断连本地锁存、复位阻断、重连后复位重发停止并恢复 STANDBY；服务在后台被销毁后回前台自动重启中继。详见 [Phase 8 报告](docs/phase8-volume-key-failsafe.md) §8。
 - **HyperOS 偶发「无法连接」根因与修复（真实 DG-LAB APP 报告 + 真机复现）**：根因是 HyperOS `GreezeManager` 冻结未设「无限制」的 MotionController（`reason=freeze_able` → `FZ uid=10126 reason=screen_off/tobg`），解冻后 `APP 断开 code=1006 reason=Connection reset by peer`；此外冻结可能销毁 Service，旧 onStart 只 bind 导致回前台后本地服务/中继失败。已增加省电策略检测+一键入口、`onStart` 重启服务、进程停顿诊断、`devices.get` 重试。真机验证：受限时警告/入口/系统页选择无限制后消失；无限制后 80s 息屏后台 `reason=NO_RESTRICT_APP`、无冻结、无停顿日志、无 APP 断开（Fake APP 连接保持）；回前台自动重启中继。详见 [连接稳定性报告](docs/connection-reliability-hyperos-2026-12-26.md)。
+- **Phase 9 / 1.8.1 真机（Redmi K90 PM / HyperOS OS4.0 / Android 17 / arm64，R8 release 测试签名包，Fake APP）**：版本 `1.8.1 / 261227` 在 PRE-FLIGHT/包信息确认；页面过渡正常速度抓到中间帧；临时 animator=5 抓帧确认 OPERATION↔ENGINEERING 淡入淡出 + 方向相反的小幅水平位移、E-STOP 首个变化帧即纯紧急页（零时长/系统栏立即警报色）、START 指示颜色/文字过渡（随后稳定运行中）；animator=0 + 重启确认 Reduce Motion 下直接切换无中间帧；**静止 20s** 模型 STATIONARY/gyro≈0.0005/accStd≈0.002/target 0；**用户手持走动 8–10s**：pred CYCLING→WALKING、gyro 0.66–1.13、accStd 0.44–0.83、stable WALKING target 10 rest=false（真实步行未被静止门误压），放回静止后回 STATIONARY/target 0；MOTION 页显示「ONNX 原始输出/原始预测类别」。`rest=true` 真机未触发（需低能量却判 WALKING/CYCLING 的窗口；该分支由 JVM 测试覆盖）。详见 [Phase 9 报告](docs/phase9-ui-transition-and-stillness-guard.md) §4。
 - **R8 release 运行验证**（x86_64 / Android 17 / API 37 模拟器，Pixel_10_Pro_XL，Fake DG-LAB APP，PIN=1234 安全锁屏，debug keystore 仅签测试副本）：ONNX 推理 2–3ms（STATIONARY，无 JNI 错误）、二维码渲染、WS/JSON 正常；锁屏通知可见（RUNNING/连接行）并可展开 STOP/E-STOP；锁屏 **STOP → DISARMED/STANDBY**、锁屏 **E-STOP → 锁存/E-STOP LATCHED**；E-STOP RESET→RECOVERY→STANDBY（不自动 START）；Tile 锁屏运行中 QUICK_STOP、锁屏锁存/待机 NO-OP、解锁 OPEN_OPERATION；**息屏 + 后台 45s** PID 保持、ML/Map 各 45 行、通知仍 RUNNING。截图见 [锁屏验证证据](docs/phase7-release-hardening.md#6-虚拟机锁屏控制验证r8-release-测试签名包x86_64-模拟器) 与 `docs/screenshots/phase7-lockscreen-2026-12-26/`。
 - **Redmi K90 PM 实机（部分通过，2026-12-26；arm64 / HyperOS OS4.0 / Android 17，R8 release 的 debug 签名测试副本）**：PRE-FLIGHT 7 项（含真实 GNSS 定位）就绪；真实 IMU ONNX 推理 6ms（STATIONARY 0.9986）；人工接管 WALKING → effective/manual=1、target=10；本地强度包络只向下调制（target 10，applied 6–8，t=3 出现负增量）；STOP 下发 A/B 归零与 clear；E-STOP 锁存命令 ACK、`DEVICE UNVERIFIED`；RESET → 恢复检查 8/8 → OPERATION STANDBY（不自动 START，PID/tid 保持）；ENGINEERING 四页、120 行日志环与锁屏就绪面板正常；R8 release ONNX/WS/JSON/通知在实机运行正常。**真实 DG-LAB APP 已用于连接诊断（用户导出报告）与真实控制/E-STOP 日志；自动断连/保活验证用 Fake APP + `adb forward`；真实 BLE 物理停止确认仍未验证**。
 - **真机锁屏普通通知控制（仍不可达）**：HyperOS 默认锁屏隐藏通知渠道，手动允许后只读卡片（长按/下拉不出按钮）；解锁后通知栏长按可操作。替代路径：**真实硬件音量上键双击**已验证可在锁屏触发 E-STOP 锁存；`adb input keyevent` 在锁屏被 SystemUI 拦截，不能作为验证手段。
@@ -113,6 +115,7 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 - [docs/phase7-release-hardening.md](docs/phase7-release-hardening.md) — Phase 7：R8/ProGuard、arm64/16KB、ABI、清理、VM 锁屏验证、下一轮实机清单（**本轮必读**）
 - [docs/phase8-volume-key-failsafe.md](docs/phase8-volume-key-failsafe.md) — Phase 8：实体音量键 E-STOP、首次安全说明、失效锁存/租约、模拟器与真机验证、HyperOS 锁屏路由注意点（**当前版本必读**）
 - [docs/connection-reliability-hyperos-2026-12-26.md](docs/connection-reliability-hyperos-2026-12-26.md) — 真机偶发「无法连接」诊断：HyperOS 后台冻结证据、省电策略无限制、进程停顿/`devices.get` 重试/服务自动重启修复与验证
+- [docs/phase9-ui-transition-and-stillness-guard.md](docs/phase9-ui-transition-and-stillness-guard.md) — Phase 9 / 1.8.1：页面过渡动画、Reduce Motion、E-STOP 零时长、START/STOP 指示过渡、静止证据门与真机验证
 - [docs/lockscreen-quick-control.md](docs/lockscreen-quick-control.md) — 锁屏通知/Tile 语义、安全边界与验证缺口
 - [docs/model-update-2026-12-26.md](docs/model-update-2026-12-26.md) — 三分类模型、数据审计、对比实验、限制与回滚
 - [docs/phase6-runtime-performance.md](docs/phase6-runtime-performance.md) — 日志环、去抖、状态切片、历史 160 与模拟器性能口径
@@ -125,7 +128,7 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
 1. V4 只有强度指令（`t=3` 相对增量、`t=7` 仅 `v=0`、`device.op.clear`），**不能切换 DG-LAB APP 的脉冲波形**；本项目“波形”是本地强度包络（只向下、不放大）；`t=0` 默认关闭。
 2. E-STOP 设备端无 BLE 回执 → `DEVICE UNVERIFIED` 永远显示；APP ACK ≠ 物理停止；复位需 APP/设备在线，极端失联只能物理断电或等恢复。
-3. 模型/数据限制见上文“验证状态”；新模型真机/实时未验证，不保证泛化，也不证明优于旧模型。
+3. 模型/数据限制见上文“验证状态”；真机实时 IMU/ONNX 推理与三分类输出已验证，但 STATIONARY 训练会话仍少，静止证据门只是保守纠错；不保证泛化，也不证明新模型优于旧模型。
 4. release 未签名、无 CI/正式分发；`app-release-unsigned.apk` 不可直接发布；测试签名副本/模拟器结果不外推 OEM 真机。
 5. 双机 `0.0.0.0` 仅可信局域网，真实双机未联调；无 instrumented UI 测试/TalkBack 全量走查；`t=0` 未验证。
 6. 锁存持久化已隔离云备份/迁移，但清数据/卸载仍可绕过；硬件急停/断电是最终保障。

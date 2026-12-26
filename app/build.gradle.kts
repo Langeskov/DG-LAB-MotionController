@@ -26,9 +26,9 @@ android {
         applicationId = "com.motioncontroller"
         minSdk = 32
         targetSdk = 37
-        // 版本以 Phase 7 为当前基线：versionName=1.7.0，versionCode=261226（YYMMDD 日期码）。
-        versionCode = 261226
-        versionName = "1.7.0"
+// Phase 9 / 1.8.1：versionCode=261227（YYMMDD 日期码；1.7.0 为 261226）。
+versionCode = 261227
+versionName = "1.8.1"
 
         // Phase 7：正式构建默认仅 arm64-v8a（ONNX Runtime 多 ABI 会让 APK 增大到 ~90MB+）。
         // 需要其它手机架构/模拟器验证时用 -Pmc.extraAbis=... 追加，默认保持单 arm64。
