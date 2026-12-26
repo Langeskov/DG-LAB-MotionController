@@ -443,7 +443,8 @@ class ControllerService : Service() {
             VolumeKeyDecision.CANCELLED -> {
                 _uiState.update { it.copy(volumeKeyFirstPressPending = false) }
             }
-            VolumeKeyDecision.RELEASED, VolumeKeyDecision.IGNORED -> Unit
+            VolumeKeyDecision.RELEASED -> log("volume-key E-STOP: ADJUST_SAME release marker received")
+            VolumeKeyDecision.IGNORED -> Unit
         }
     }
 

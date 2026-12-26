@@ -71,6 +71,7 @@ Run first with no person connected to the device, in a controlled bench setup.
 | One short volume-up press | One short haptic; pending-first-press indicator appears, then clears after timeout |
 | Release, then second short volume-up within 450ms | E-STOP latches; emergency page appears; distinct double haptic |
 | Hold volume-up | Must not trigger E-STOP from repeated callbacks |
+| Volume-key sound feedback enabled / disabled | Confirm whether an `ADJUST_SAME release marker received` log appears in both settings |
 | Two presses without an observed release callback | No E-STOP; record the path as unsupported on this build/device |
 | Volume-down between presses | Pending double-press sequence is cancelled |
 | Disarm | MediaSession becomes inactive; ordinary phone volume controls return |
