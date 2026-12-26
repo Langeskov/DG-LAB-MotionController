@@ -6,7 +6,7 @@
 
 ## 1. Volume-key stop input
 
-The app creates a normal Android `MediaSession` and installs a relative `VolumeProvider`. It publishes no playback metadata or playback state, does not play audio, and does not declare the `mediaPlayback` foreground-service type. The session is activated only after the control service enters ARMED and is deactivated on STOP, E-STOP, engine shutdown or service destruction.
+The app creates an Android `MediaSession` and installs a relative `VolumeProvider`. It does not play audio and does not declare the `mediaPlayback` foreground-service type. To be selected by AOSP's default volume-session picker, it publishes a synthetic active `PlaybackState` only while ARMED, plus explicit metadata (`MOTION CONTROLLER` / `EMERGENCY KEY ROUTE · NO AUDIO`) and no transport actions. This can surface a media-control card in SystemUI; the card is a compatibility side effect, not an audio player. The session state is cleared and the session deactivated on STOP, E-STOP, engine shutdown or service destruction.
 
 Input mapping:
 
@@ -16,7 +16,7 @@ Input mapping:
 - Repeated `ADJUST_RAISE` without an intervening release marker is treated as a held-key repeat and ignored.
 - If an OEM does not route the release marker, the shortcut deliberately fails closed; it must not infer a double-press from two repeated raise callbacks.
 
-The session being active only means the app registered its remote-volume endpoint. It **does not** prove SystemUI routed physical key events to the app. HyperOS and other OEM implementations must be tested individually.
+The session being active only means the app registered its remote-volume endpoint and synthetic active state. It **does not** prove SystemUI routed physical key events to the app. HyperOS and other OEM implementations must be tested individually. AOSP's default volume session picker filters for `PlaybackState.isActive()` and a session that can handle volume keys; a null/inactive playback state will not be selected.
 
 While the control session is active, both volume keys are reserved by this remote-volume session; normal media-volume adjustment may be unavailable. Stopping control releases the session. This tradeoff is disclosed in PRE-FLIGHT and on OPERATION.
 
@@ -75,6 +75,7 @@ Run first with no person connected to the device, in a controlled bench setup.
 | Volume-down between presses | Pending double-press sequence is cancelled |
 | Disarm | MediaSession becomes inactive; ordinary phone volume controls return |
 | Another media app active | Confirm whether it steals or changes volume-key routing |
+| Armed with no audio | Confirm the labelled synthetic media card appears (or is suppressed) and no audio is emitted |
 | Screen off + secure lock screen | Repeat single tap, double tap and long-hold cases |
 | Disable/kill DG-LAB APP while ARMED | Local latch occurs; physical stop behavior must be observed separately |
 | Remove device link / disconnect BLE | Verify what the actual device does; do not infer from APP state |

@@ -9,8 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
+import android.media.MediaMetadata
 import android.media.MediaSession
 import android.media.VolumeProvider
+import android.media.session.PlaybackState
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -334,11 +336,30 @@ class ControllerService : Service() {
         volumeKeyMediaSession = runCatching {
             MediaSession(this, "MotionController-VolumeKey-EStop").apply {
                 setPlaybackToRemote(provider)
+                // AOSP selects a default volume session only when PlaybackState.isActive().
+                // This is a synthetic control-route state, not actual audio playback.
+                setMetadata(
+                    MediaMetadata.Builder()
+                        .putString(MediaMetadata.METADATA_KEY_TITLE, "MOTION CONTROLLER")
+                        .putString(MediaMetadata.METADATA_KEY_ARTIST, "EMERGENCY KEY ROUTE · NO AUDIO")
+                        .build(),
+                )
+                setPlaybackState(volumeKeyPlaybackState(active = false))
             }
         }.onFailure {
             log("volume-key MediaSession creation failed: ${it.javaClass.simpleName}: ${it.message}")
         }.getOrNull()
     }
+
+    private fun volumeKeyPlaybackState(active: Boolean): PlaybackState =
+        PlaybackState.Builder()
+            .setState(
+                if (active) PlaybackState.STATE_PLAYING else PlaybackState.STATE_NONE,
+                0L,
+                0f,
+            )
+            .setActions(0L)
+            .build()
 
     private fun setVolumeKeySessionActive(active: Boolean) {
         val session = volumeKeyMediaSession
@@ -350,15 +371,31 @@ class ControllerService : Service() {
             }
             if (!volumeKeySessionActive) {
                 volumeKeyPolicy.reset()
-                runCatching { session.setActive(true) }
-                    .onSuccess { volumeKeySessionActive = true }
-                    .onFailure { log("volume-key session activation failed: ${it.message}") }
+                runCatching {
+                    // Android's volume-session picker requires an active PlaybackState.
+                    // The state is synthetic and carries no audio or transport actions.
+                    session.setPlaybackState(volumeKeyPlaybackState(active = true))
+                    session.setActive(true)
+                }.onSuccess {
+                    volumeKeySessionActive = true
+                }.onFailure {
+                    runCatching {
+                        session.setActive(false)
+                        session.setPlaybackState(volumeKeyPlaybackState(active = false))
+                    }
+                    log("volume-key session activation failed: ${it.message}")
+                }
             }
         } else {
             volumeKeyResetJob?.cancel()
             volumeKeyResetJob = null
             volumeKeyPolicy.reset()
-            if (volumeKeySessionActive) runCatching { session?.setActive(false) }
+            if (volumeKeySessionActive) {
+                runCatching {
+                    session?.setActive(false)
+                    session?.setPlaybackState(volumeKeyPlaybackState(active = false))
+                }
+            }
             volumeKeySessionActive = false
         }
         _uiState.update {

@@ -648,7 +648,7 @@ object EnUiStrings : UiStrings {
     override val safetyManualDialogTitle = "BEFORE OPERATING"
     override val safetyManualBody =
         "1. Lock-screen shortcut experiment: while control is armed, try two quick, separate presses of the phone's volume-up key. The second press triggers the latched E-STOP only when Android forwards both the release event and the next press to this app. Long-press repeats must be ignored. OEMs may not forward these events; verify on the target phone. An active session does not prove the shortcut works.\n\n" +
-        "2. While control is armed, this app reserves both volume keys through a remote-volume session. Normal media-volume adjustment may be unavailable. The session is released when control is stopped.\n\n" +
+        "2. While control is armed, this app reserves both volume keys through a remote-volume session. Android's volume-session picker requires an active playback state, so the app publishes a clearly labelled synthetic control-route state (MOTION CONTROLLER · EMERGENCY KEY ROUTE · NO AUDIO). It plays no sound, but SystemUI may show a media-control card. Normal media-volume adjustment may be unavailable. The session is released when control is stopped.\n\n" +
         "3. If the DG-LAB APP, relay, device or motion-input path disconnects, the app attempts to zero output and latch a stop. Reconnection never resumes output automatically. If Android kills the process, the system crashes, or the device does not execute the command, this app cannot guarantee physical output has stopped. BLE-level stop confirmation is unavailable (DEVICE UNVERIFIED).\n\n" +
         "4. After E-STOP, an explicit reset and a new start are required. Reset never restores output automatically. Animation, vibration, an APP acknowledgement or a local intensity value is not proof of physical device stop.\n\n" +
         "5. On first use and after major system updates, test the volume-key path, APP/relay disconnection and service shutdown in a controlled environment with no person connected. Do not rely on this experimental shortcut as the only physical safety measure."
@@ -656,10 +656,10 @@ object EnUiStrings : UiStrings {
     override val safetyManualAccept = "ACKNOWLEDGE AND CONTINUE"
     override val volumeKeyStopTitle = "LOCK-SCREEN PHYSICAL-KEY E-STOP"
     override val volumeKeyStopOff = "Control is idle: physical-key listener is inactive"
-    override val volumeKeyStopSessionActive = "ACTIVE · UNVERIFIED"
+    override val volumeKeyStopSessionActive = "SYNTHETIC SESSION · UNVERIFIED"
     override val volumeKeyStopFirstPress = "FIRST VOLUME-UP RECEIVED · RELEASE, THEN PRESS AGAIN"
     override val volumeKeyStopInstruction = "Two short VOLUME-UP presses = latched E-STOP; VOLUME-DOWN cancels the sequence."
-    override val volumeKeyStopCaveat = "Volume keys are reserved while running. OEMs may suppress callbacks; session state is not proof that the shortcut is available."
+    override val volumeKeyStopCaveat = "No audio plays, but SystemUI may show a media-control card. Volume keys are reserved while running; OEMs may suppress callbacks, so session state is not proof that the shortcut works."
 
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     override val lockScreenPanelTitle = "LOCK SCREEN QUICK CONTROL"

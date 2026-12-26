@@ -617,7 +617,7 @@ object ZhUiStrings : UiStrings {
     override val safetyManualDialogTitle = "使用前必须了解"
     override val safetyManualBody =
         "1. 锁屏急停实验入口：控制启用后，尝试快速短按两次手机音量上键。第二次按键只有在系统确实把释放事件和再次按下事件转发给本应用时才会触发锁存急停；长按重复事件应被忽略。不同 Android 厂商可能不转发这些事件，因此必须在目标手机上验证，不能把会话已启用理解成急停已可用。\n\n" +
-        "2. 控制启用期间，音量上/下键由应用的远程音量会话占用，普通媒体音量调节可能不可用。停止控制后会释放会话。\n\n" +
+        "2. 控制启用期间，音量上/下键由应用的远程音量会话占用，普通媒体音量调节可能不可用。为了让 Android 将其选作音量键目标，应用会发布一个合成的活动媒体状态，标题明确标注为控制按键路由、无音频；系统可能显示媒体控制卡片，但不会播放声音。停止控制后会释放会话。\n\n" +
         "3. APP、中继、设备或运动识别输入失联时，应用会尝试归零并锁存停止，恢复连接不会自动继续输出。但手机进程被强制终止、系统崩溃或设备端未执行命令时，应用无法保证物理输出已经停止。设备端 BLE 停止确认目前仍不可用（DEVICE UNVERIFIED）。\n\n" +
         "4. 急停后必须显式复位并重新启动；复位不会自动恢复输出。不要把屏幕动画、震动、APP 回执或本地强度显示当成设备已物理停止的证明。\n\n" +
         "5. 首次使用和系统升级后，请先在不连接人体的受控测试环境中验证音量键、断开 APP/中继以及服务退出时的停止行为。不要依赖本实验方案作为唯一的物理安全措施。"
@@ -625,10 +625,10 @@ object ZhUiStrings : UiStrings {
     override val safetyManualAccept = "确认并继续"
     override val volumeKeyStopTitle = "锁屏实体按键急停"
     override val volumeKeyStopOff = "控制未启用：实体按键监听关闭"
-    override val volumeKeyStopSessionActive = "会话启用 · 待实机验证"
+    override val volumeKeyStopSessionActive = "合成会话启用 · 待验证"
     override val volumeKeyStopFirstPress = "已收到第一次音量上键 · 松开后请在短时间内再按一次"
     override val volumeKeyStopInstruction = "音量上键短按两次 = E-STOP 锁存；音量下键取消本次双击。"
-    override val volumeKeyStopCaveat = "运行期间音量键由应用占用；厂商系统可能不转发事件，不能把会话状态视为急停可用证明。"
+    override val volumeKeyStopCaveat = "无音频播放，但系统可能显示媒体控制卡片；运行期间音量键由应用占用，厂商可能不转发事件。会话启用不等于急停可用。"
 
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     override val lockScreenPanelTitle = "锁屏快捷控制"

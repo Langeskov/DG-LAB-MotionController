@@ -289,4 +289,4 @@ Redmi K90 PM / HyperOS OS4.0 / Android 17 实测：
 - 即使允许显示，HyperOS 锁屏通知仍是只读紧凑卡片，不暴露 STOP/E-STOP 动作。解锁后的通知栏长按同一通知可以显示动作，说明 PendingIntent 本身可用；被隐藏的是锁屏 UI 的操作入口。
 - Quick Settings Tile 在此设备上的锁屏点击尚未完成手动验证，不得宣传为已支持。Tile 可添加、AOSP 模拟器通过，都不能替代 HyperOS 真机确认。
 - 诊断面板的“配置正常”只表示应用能读取到的通知权限/渠道设置无明显阻塞，不代表厂商 SystemUI 一定展示卡片或操作按钮。
-- 产品边界：不伪造正在播放的媒体、不给假播放器提供曲目/播放状态、不启动 `mediaPlayback` 前台服务，也不使用无障碍服务绕过锁屏。新增实验方案使用普通 `MediaSession + VolumeProvider` 远程音量路由，仅在 ARMED 期间启用；音量上键双击依赖系统转发 `ADJUST_SAME` 释放事件，缺少释放事件时按 fail-closed 处理，不触发急停。厂商路由尚未验证前，锁屏通知/磁贴/音量键均不得宣传为可靠急停入口；请使用屏幕 E-STOP。任何入口均不得将 APP ACK 当作设备已停止的证明，底层设备停止回执仍为 `DEVICE UNVERIFIED`。
+- 产品边界：不播放音频、不伪造真实曲目，也不启动 `mediaPlayback` 前台服务或使用无障碍服务绕过锁屏。新增实验方案使用 `MediaSession + VolumeProvider` 远程音量路由，并在 ARMED 期间发布一个明确标记“控制按键路由 / NO AUDIO”的合成活动 PlaybackState；这是为了满足 AOSP 的默认音量会话选择条件，系统可能因此显示媒体控制卡片。音量上键双击依赖系统转发 `ADJUST_SAME` 释放事件，缺少释放事件时按 fail-closed 处理，不触发急停。厂商路由尚未验证前，锁屏通知/磁贴/音量键均不得宣传为可靠急停入口；请使用屏幕 E-STOP。任何入口均不得将 APP ACK 当作设备已停止的证明，底层设备停止回执仍为 `DEVICE UNVERIFIED`。
