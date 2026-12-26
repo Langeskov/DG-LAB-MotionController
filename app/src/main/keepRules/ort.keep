@@ -1,0 +1,6 @@
+# Phase 7 full R8: ONNX Runtime Android 1.31.1 JNI bindings.
+# libonnxruntime4j_jni.so looks up ai.onnxruntime classes / constructors / methods by
+# literal JNI names (Java_ai_onnxruntime_*) and native code constructs several Java objects
+# (OrtException, NodeInfo, OnnxModelMetadata, OnnxSequence, OnnxMap, ...).
+# The AAR consumer rules only keep telemetry classes, so keep the whole public runtime package.
+-keep class ai.onnxruntime.** { *; }

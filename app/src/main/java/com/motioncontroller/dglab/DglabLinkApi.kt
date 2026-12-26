@@ -16,9 +16,6 @@ interface DglabLinkApi {
 
     val state: StateFlow<DglabState>
 
-    /** 最近协议日志（新→旧或旧→新由实现决定，UI 只做展示） */
-    val logLines: StateFlow<List<String>>
-
     /**
      * 启动中继。bindHost: "127.0.0.1"（同机）或 "0.0.0.0"（双机/热点）。
      * 重复调用应先 stop。preferredTargetId 用于保持 APP 侧地址稳定（跨重启复用同一 tid）。
@@ -33,22 +30,13 @@ interface DglabLinkApi {
      */
     fun setTargetIntensity(channel: Int, target: Int)
 
-    /** 立即归零该通道（SetIntensity t=7, v=0） */
-    fun resetIntensity(channel: Int)
-
     /**
-     * 双通道同时归零。
-     *
-     * 默认实现分两次调用 [resetIntensity]；V4 实现覆盖为「一次优先入队」（两次独立的优先入队会
-     * 让第二次清掉第一次还没被写线程取走的帧，见 AGENTS Phase 3 审计 B1）。
+     * 双通道同时归零（STOP/E-STOP 安全路径）。
+     * V4 实现为「一次优先入队」：两次独立入队会让第二次清掉第一次还没被写线程取走的帧
+     * （见 AGENTS Phase 3 审计 B1）。不再暴露单通道 `resetIntensity` / 裸 `clearAllOperate` 接口；
+     * 清任务由 [clearPulseTasks] 与 [emergencyStop] 封装。
      */
-    fun resetAllIntensities() {
-        resetIntensity(0)
-        resetIntensity(1)
-    }
-
-    /** 清除所有任务（device.op.clear，无参数） */
-    fun clearAllOperate()
+    fun resetAllIntensities()
 
     /**
      * Phase 4A：设备波形任务（`device.op` t=0 AppendPulseData）。

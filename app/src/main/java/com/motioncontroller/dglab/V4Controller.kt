@@ -58,6 +58,11 @@ internal class V4Controller(
     private val writerDropThreshold: Int = OutboundWriter.DEFAULT_DROP_THRESHOLD,
     /** Phase 4A：t=0 ApppendPulseData 实验能力；默认关闭（会绕过强度闭环安全约束）。 */
     private val pulseTasksEnabled: Boolean = false,
+    /**
+     * 逐行日志 sink（生产由 ControllerService 注入到唯一展示环；默认 no-op，JVM 测试可注入收集器）。
+     * V4Controller 自身不再维护日志环形缓冲/StateFlow 副本（Phase 7 清理旧 logLines 兼容接口）。
+     */
+    private val logSink: (String) -> Unit = {},
 ) : V4RelayListener {
 
     private data class PendingKey(val clientId: String, val reqId: String)
@@ -97,12 +102,7 @@ internal class V4Controller(
     private val _state = MutableStateFlow(DglabState())
     val state: StateFlow<DglabState> = _state
 
-    private val _logLines = MutableStateFlow<List<String>>(emptyList())
-    val logLines: StateFlow<List<String>> = _logLines
-
     private val lock = Any()
-    private val logLock = Any()
-    private val logBuffer = ArrayDeque<String>()
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
 
     private val registry = DglabDeviceRegistry()
@@ -360,27 +360,8 @@ internal class V4Controller(
         }
     }
 
-    fun resetIntensity(channel: Int) {
-        if (channel != 0 && channel != 1) return
-        synchronized(lock) {
-            setTargetLocked(channel, 0)
-            setEstimateLocked(channel, 0)
-            val slotId = activeSlotId
-            val outbound = writer
-            if (slotId != null && outbound != null && canSendOperationsLocked()) {
-                val targets = resolveTargetsLocked(METHOD_DEVICE_OP, null)
-                if (targets.isNotEmpty()) {
-                    val request = buildRequestLocked(METHOD_DEVICE_OP, setIntensityData(slotId, channel))
-                    enqueuePriorityLocked(outbound, targets, listOf(request))
-                    lastOpAtNanos = System.nanoTime()
-                    log("→ APP device.op 归零通道 $channel reqId=${request.reqId} targets=${targets.size}")
-                }
-            }
-            publishLocked()
-        }
-    }
-
-    fun clearAllOperate() {
+    /** 仅供 [clearPulseTasks] 内部使用；对外清任务走 phase4A 封装或急停命令链。 */
+    private fun clearAllOperate() {
         synchronized(lock) {
             val outbound = writer
             if (outbound != null && canSendOperationsLocked()) {
@@ -1469,16 +1450,14 @@ internal class V4Controller(
         )
     }
 
-    /** 协议日志：保留最近 [RelayProtocol.MAX_LOG_LINES] 条，旧→新（UI 直接展示或自行反转） */
+    /**
+     * 协议日志：逐行格式化后发往 [logSink]（生产 = Service 唯一展示环）。
+     * 注意：很多调用点在 V4 `lock` 内，sink 必须保持极轻（只入环、不反调 V4、不抛异常）。
+     */
     private fun log(message: String) {
         if (message.isBlank()) return
         val line = "${LocalTime.now().format(timeFormatter)} $message"
-        val snapshot = synchronized(logLock) {
-            logBuffer.addLast(line)
-            while (logBuffer.size > RelayProtocol.MAX_LOG_LINES) logBuffer.removeFirst()
-            logBuffer.toList()
-        }
-        _logLines.value = snapshot
+        runCatching { logSink(line) }
         RelayLog.i(LOG_TAG, message)
     }
 

@@ -6,8 +6,8 @@ import kotlin.math.abs
 
 /** 映射配置（UI 设置页可改；默认值见 [MappingConfig.Default]） */
 data class MappingConfig(
-    /** 每个类别的基准强度，顺序同 [MotionClass]：STATIONARY/WALKING/CYCLING/CAR/TRAIN */
-    val classBase: List<Float> = listOf(0f, 10f, 20f, 30f, 40f),
+    /** 每个类别的基准强度，顺序同 [MotionClass]：STATIONARY(含 CAR/TRAIN)/WALKING/CYCLING */
+    val classBase: List<Float> = listOf(0f, 10f, 20f),
     /** 手动偏移上限（±）。映射目标 = classBase[stableClass] + manualOffset */
     val manualLimit: Float = 40f,
     /** 安全上限（0..200） */
@@ -25,9 +25,9 @@ data class MappingConfig(
      */
     val slewDownPerSecond: Float = 60f,
     /**
-     * 矛盾消除：模型预测为「必然有振动」的类别（CAR/CYCLING）但手机几乎静止时，改判 STATIONARY。
-     * 依据：真实数据里静止窗口 gyro≈0.0006 / acc_std≈0.004，而 CAR 的 gyro p10≈0.023；
-     * 该规则在 10 个会话的离线评估中 +1.26% 准确率、零误伤（TRAIN 被排除，因为车厢同样安静）。
+     * 矛盾消除：模型预测 CYCLING（必然有振动）但手机几乎静止时，改判 STATIONARY。
+     * 3 类模型里 STATIONARY 已经吸收 CAR/TRAIN（人静止、载具可行驶），不再需要旧的
+     * CAR/TRAIN 矛盾消除；保留的规则只纠正「静止却判骑行」的假阳性。
      */
     val restOverrideEnabled: Boolean = true,
     /** 静止判定：窗口陀螺仪模长均值阈值（rad/s） */
@@ -36,8 +36,8 @@ data class MappingConfig(
     val restAccStdThreshold: Float = 0.06f,
     /** 连续多少个「几乎静止」窗口后触发矛盾消除 */
     val restWindows: Int = 2,
-    /** 需要校验的类别（默认 CAR/CYCLING；TRAIN 不能加，见上） */
-    val restOverrideClasses: Set<Int> = setOf(MotionClass.CYCLING.ordinal, MotionClass.CAR.ordinal),
+    /** 需要校验的类别（3 类方案只有 CYCLING；STATIONARY 本来就是静止，WALKING 不覆盖） */
+    val restOverrideClasses: Set<Int> = setOf(MotionClass.CYCLING.ordinal),
 ) {
     companion object {
         val Default = MappingConfig()
@@ -96,7 +96,7 @@ data class MappingConfig(
 /**
  * 状态 → 目标强度映射（纯计算，无 Android 依赖，可 JVM 单测）。
  *
- *  - 对 5 类概率做 EMA；
+ *  - 对 3 类概率做 EMA；
  *  - 连续 N 个窗口同类才切换“稳定类别”；
  *  - targetRaw = classBase[stableClass] + manualOffset，钳制到 [0, safetyMax]；
  *  - step(dtMs) 以 slewPerSecond（上升）/ slewDownPerSecond（下降、归零）逼近 targetRaw；
@@ -195,8 +195,8 @@ class MotionIntensityMapper(initial: MappingConfig = MappingConfig.Default) {
         var best = 0
         for (i in 1 until n) if (emaProbs[i] > emaProbs[best]) best = i
 
-        // 矛盾消除：模型说 CAR/CYCLING（这两类必然有振动），但 IMU 显示手机几乎静止。
-        // 注意不能用这条规则识别「静止 vs 火车」：TRAIN 车厢的 IMU 能量与静止几乎一样。
+        // 矛盾消除：模型说 CYCLING（必然有振动），但 IMU 显示手机几乎静止。
+        // 注意不能把这条规则用来区分「桌面静止 vs 车内/火车」：这些已合并进 STATIONARY。
         val quiet = prediction.gyroMean < config.restGyroThreshold &&
             prediction.accStd < config.restAccStdThreshold
         quietStreak = if (quiet) quietStreak + 1 else 0

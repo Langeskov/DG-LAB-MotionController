@@ -19,6 +19,8 @@ class V4Link(
     opIntervalMs: Long = DEFAULT_OP_INTERVAL_MS,
     /** Phase 4A：t=0 波形任务实验能力；默认关闭（会绕过强度闭环安全约束） */
     pulseTasksEnabled: Boolean = false,
+    /** 逐行日志 sink：生产由 ControllerService 注入唯一展示环；默认 no-op（JVM 测试可注入收集器）。 */
+    logSink: (String) -> Unit = {},
 ) : DglabLinkApi {
 
     private val controller = V4Controller(
@@ -27,11 +29,10 @@ class V4Link(
         tickMs = tickMs,
         opIntervalMs = opIntervalMs,
         pulseTasksEnabled = pulseTasksEnabled,
+        logSink = logSink,
     )
 
     override val state: StateFlow<DglabState> = controller.state
-
-    override val logLines: StateFlow<List<String>> = controller.logLines
 
     /** 中继是否已判定 idle（5 分钟无 APP 接入）。单机形态只提示，不断开。 */
     val isRelayIdle: Boolean get() = controller.isRelayIdle()
@@ -47,15 +48,11 @@ class V4Link(
     override fun setTargetIntensity(channel: Int, target: Int) =
         controller.setTargetIntensity(channel, target)
 
-    override fun resetIntensity(channel: Int) = controller.resetIntensity(channel)
-
     override fun resetAllIntensities() = controller.resetAllIntensities()
 
     override fun startPulseTask(spec: PulseTaskSpec): Boolean = controller.startPulseTask(spec)
 
     override fun clearPulseTasks() = controller.clearPulseTasks()
-
-    override fun clearAllOperate() = controller.clearAllOperate()
 
     override fun emergencyStop() = controller.emergencyStop()
 

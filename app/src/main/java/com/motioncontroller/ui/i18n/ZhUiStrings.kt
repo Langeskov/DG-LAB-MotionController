@@ -22,8 +22,6 @@ object ZhUiStrings : UiStrings {
     override val no = "否"
     override val trueText = "真"
     override val falseText = "假"
-    override val showDetails = "展开详情"
-    override val hideDetails = "收起详情"
 
     // ───────────────────────── 系统交互（Toast / 分享） ─────────────────────────
     override val toastCopied = "已复制"
@@ -36,8 +34,6 @@ object ZhUiStrings : UiStrings {
 
     // ───────────────────────── 三状态页面 ─────────────────────────
     override val screenPreflight = "启动前自检"
-    override val screenOperation = "运行控制"
-    override val screenEngineering = "工程模式"
 
     // ───────────────────────── 启动动效 ─────────────────────────
     override val bootInitializing = "正在初始化"
@@ -111,7 +107,7 @@ object ZhUiStrings : UiStrings {
     override val detailScalerInvalid = "scaler.json 无效 — 识别结果不可信"
     override val detailLoadingScaler = "正在加载归一化参数…"
     override val detailFixStale = "定位已过期（{0}）— 速度特征降级"
-    override val detailNoFix = "未获得定位 — 速度特征降级（准确率约 −6.9pt）"
+    override val detailNoFix = "未获得定位 — 速度特征按 0 输入（静止/载具识别可能降级）"
     override val detailClientAttached = "已接入客户端 · {0}"
     override val detailAppConnectHint = "打开 DG-LAB APP 并连接上方地址"
     override val coyoteDevice = "郊狼设备"
@@ -158,8 +154,6 @@ object ZhUiStrings : UiStrings {
     override val motionStationary = "静止"
     override val motionWalking = "步行"
     override val motionCycling = "骑行"
-    override val motionCar = "汽车"
-    override val motionTrain = "火车"
     override val motionPending = "待识别"
     override val waitingForRecognition = "等待识别"
 
@@ -169,9 +163,6 @@ object ZhUiStrings : UiStrings {
         "控制会话进行中但超过 3 秒没有新的识别结果（如息屏、传感器暂停）。" +
             "控制保持启用但输出静默，直到新的识别结果到达。"
     override val engineFaultTitle = "引擎故障"
-    override val tagEstop = "急停"
-    override val lampApp = "APP"
-    override val lampDev = "设备"
     override val tagAuto = "自动"
     override val tagManual = "人工"
     override val groundSpeed = "地面速度"
@@ -228,22 +219,9 @@ object ZhUiStrings : UiStrings {
     override val estopSubtitleOffline = "链路离线 — 仅本地锁存"
     override val estopLatched = "急停锁存"
     override val resetRequired = "需要复位"
-    override val estopPhaseCommand = "命令"
-    override val estopPhaseFrames = "帧队列"
-    override val estopPhaseAppAck = "APP 回执"
-    override val estopPhaseDevice = "设备"
     override val estopValueIssued = "已发出"
-    override val estopValueQueued = "已入队"
-    override val estopValueNotQueued = "未入队"
-    override val estopValueAcked = "已回执（{0}）"
-    override val estopValuePending = "等待中"
-    override val estopValueUnverified = "未确认"
     override val resetEstop = "解除急停"
     override val resetEstopSubtitle = "仅清除锁存 — 需重新走启动流程"
-    override val resetEstopDisabledSubtitle = "服务离线 — 无法复位"
-    override val resetEstopDialogTitle = "解除急停锁存？"
-    override val resetEstopDialogBody =
-        "此操作只清除急停锁存：输出保持为 0，必须重新按「开始控制」。请先确认设备安全、无输出。"
 
     // ───────────────────────── E-STOP 全屏紧急模式 ─────────────────────────
     override val emergencyTitle = "紧急停机"
@@ -298,7 +276,6 @@ object ZhUiStrings : UiStrings {
     override val emergencyExitClearedBody = "控制输出保持关闭（DISARMED），不会自动开始控制。"
     override val emergencyExitReinitTag = "SYSTEM REINITIALIZING"
     override val emergencyExitReinitTitle = "系统重新检查中"
-    override val emergencyExitReinitBody = "检查现有连接会话；不会重启服务、不会重新握手。"
     override val emergencyRestoredTag = "CONTROL SESSION RESTORED"
     override val emergencyRestoredTitle = "控制界面已恢复"
     override val emergencyRestoredBody = "控制保持 DISARMED，请手动开始控制。"
@@ -486,7 +463,7 @@ object ZhUiStrings : UiStrings {
     override val gpsEverFix = "曾获得定位"
     override val gnssWarningTitle = "GNSS 提示"
     override val gnssWarningBody =
-        "GNSS 过期或不可用时速度特征按 0 输入；无定位时汽车 / 火车准确率下降（AGENTS.md §8）。"
+        "GNSS 过期或不可用时速度特征按 0 输入；无定位时静止（含载具行驶）识别准确率可能下降。"
     override val inferencePipeline = "推理管线"
     override val bufferedFrames = "缓冲帧数"
     override val lastInference = "最近推理耗时"
@@ -502,22 +479,23 @@ object ZhUiStrings : UiStrings {
     override val restRuleTitle = "静止修正规则"
     override val restRuleBody =
         "陀螺均值 < {0} rad/s 且加速度标准差 < {1} m/s²、连续 {2} 个窗口时，" +
-            "汽车 / 骑行强制判为静止；火车被刻意排除。"
+            "骑行预测强制判为静止；汽车 / 火车已并入静止（载具）类。"
     override val recognitionPausedTitle = "识别已暂停"
     override val recognitionPausedBody =
         "超过 3 秒没有新的识别结果（息屏 / 传感器暂停）；强度强制归零；" +
             "新结果到达后恢复映射，但不会自动重新开始控制。"
 
     // ───────────────────────── ENGINEERING · OUTPUT ─────────────────────────
-    override val waveNotImplementedTitle = "本版本未实现波形 / 频率下发"
+    override val waveNotImplementedTitle = "不支持向设备下发波形 / 频率"
     override val waveNotImplementedBody =
-        "本版本只发送强度指令；不会向设备下发任何波形预设、脉宽、频率、持续时间或节拍参数。"
+        "本应用只向设备发送强度指令；不会下发波形预设、脉宽、频率、持续时间或节拍参数。" +
+            "OPERATION 的本地强度包络只对强度做向下调制，不是设备波形。"
     override val supportedOps = "支持的设备指令"
     override val opAddIntensity = "AddIntensity — 相对增量"
     override val opSetIntensity = "SetIntensity — 绝对值，仅接受 v=0"
     override val opClear = "device.op.clear — 清除全部任务"
     override val notSentTitle = "不下发"
-    override val notSentBody = "本应用协议层没有波形 / 频率 / 持续时间字段，因此这里不提供相关控件。"
+    override val notSentBody = "本应用协议层没有设备波形 / 频率 / 持续时间字段，因此这里不提供相关控件；本地强度包络请在 OPERATION 调整。"
     override val channelIntensity = "通道强度"
     override val valueLabel = "数值"
     override val channelA = "通道 A"
@@ -619,9 +597,10 @@ object ZhUiStrings : UiStrings {
     override val orderBody = "最新在前；来自服务 / 中继的内存日志缓冲，最多 40 行。"
 
     // ───────────────────────── 锁屏快捷控制（前台通知 + Quick Settings Tile） ─────────────────────────
-    override val quickStatusRunning = "控制运行中 · 强度 {0}"
-    override val quickStatusPaused = "识别暂停"
+    override val quickStatusRunning = "控制运行中 · 输出指令 {0}"
+    override val quickStatusPaused = "已暂停 · 输出指令 0"
     override val quickStatusEstopResetting = "急停复位中"
+    override val quickStatusEstopResetFailed = "急停复位失败"
     override val quickConnAppOn = "APP 已连接"
     override val quickConnAppOff = "等待 APP"
     override val quickConnDeviceOn = "设备就绪"
@@ -629,6 +608,34 @@ object ZhUiStrings : UiStrings {
     override val quickActionStop = "停止"
     override val quickActionEstop = "急停"
     override val quickTileStopped = "服务未运行"
+
+    // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
+    override val lockScreenPanelTitle = "锁屏快捷控制"
+    override val lockScreenPanelNote =
+        "锁屏仅显示状态并提供停止类快捷操作；启动、复位、强度与波形调整仍需解锁进入应用。" +
+            "通知权限或通知渠道被关闭、限制时，锁屏通知与按钮可能不可见。"
+    override val lockScreenPermissionLabel = "通知权限"
+    override val lockScreenChannelLabel = "通知渠道"
+    override val lockScreenTileLabel = "快速设置磁贴"
+    override val lockScreenStatusReady = "已就绪"
+    override val lockScreenStatusNeedsAttention = "需处理"
+    override val lockScreenStatusPermissionMissing = "未授权（锁屏通知不可见）"
+    override val lockScreenStatusNotificationsOff = "通知已关闭（请在系统设置中开启）"
+    override val lockScreenStatusChannelMissing = "尚未创建（前台服务启动后自动创建）"
+    override val lockScreenStatusChannelBlocked = "已关闭（请在系统设置中开启）"
+    override val lockScreenStatusChannelLow = "重要性过低（Android 17 可能隐藏锁屏通知）"
+    override val lockScreenStatusChannelLockScreenHidden = "锁屏隐藏（请允许锁屏显示）"
+    override val lockScreenStatusTileHint = "可添加到快捷设置；锁屏运行中单击 = 停止"
+    override val lockScreenStatusTileUnsupported = "请到快捷设置编辑中手动添加（锁屏运行中单击 = 停止）"
+    override val lockScreenActionRequestPermission = "允许通知"
+    override val lockScreenActionOpenNotificationSettings = "打开通知设置"
+    override val lockScreenActionOpenChannelSettings = "打开渠道设置"
+    override val lockScreenActionAddTile = "添加快速设置磁贴"
+    override val lockScreenTileAdded = "快速设置磁贴已添加"
+    override val lockScreenTileAlreadyAdded = "快速设置磁贴已存在"
+    override val lockScreenTileNotAdded = "未添加快速设置磁贴"
+    override val lockScreenTileAddError = "无法自动添加磁贴，请在快捷设置编辑中手动添加"
+    override val lockScreenTileAddUnsupported = "请到快捷设置编辑中手动添加磁贴"
 
     // ───────────────────────── 界面语言 ─────────────────────────
     override val languagePanelTitle = "界面语言"

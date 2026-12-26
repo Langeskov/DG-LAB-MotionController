@@ -24,3 +24,5 @@ __pycache__/
 *.apk
 # 内部项目记忆，不随仓库发布
 AGENTS.md
+# 实机测试截图含个人锁屏/通知画面，仅本地保留，不随仓库发布
+/docs/screenshots/phase7-real-2026-12-26/

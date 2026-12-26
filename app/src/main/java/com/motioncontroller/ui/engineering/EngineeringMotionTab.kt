@@ -31,7 +31,7 @@ import com.motioncontroller.ui.theme.McColors
 import com.motioncontroller.ui.theme.McType
 
 /**
- * MOTION RECOGNITION：模型文件/加载状态、5 个真实类别、稳定类别、置信度、smoothedProbs、
+ * MOTION RECOGNITION：模型文件/加载状态、当前 3 个真实类别、稳定类别、置信度、smoothedProbs、
  * IMU/GNSS 可用性、推理管线诊断。
  *
  * 类别严格等于 [MotionClass.entries]，不新增/重排类别。

@@ -7,9 +7,9 @@ import org.junit.Test
 /**
  * 50Hz 网格不变量（2026-10-31 audit HIGH）单测。
  *
- * 150/50/250 对频域步长 10 的整除关系是「最近 250 帧算特征再取最后 150 行」能对齐
+ * 150/50/160 对频域步长 10 的整除关系是「最近 160 帧算特征再取最后 150 行」能对齐
  * preprocess.py 的 FFT 起点（绝对帧号 % 10 == 0）的前提；配置错误必须尽早抛异常，
- * 而不是静默掉准确率。
+ * 而不是静默掉准确率。Phase 6.4 起历史上限从 250 收敛到最小精确解 160。
  */
 class WindowGridInvariantTest {
 
@@ -28,9 +28,20 @@ class WindowGridInvariantTest {
         // 默认值本身（契约）
         assertEquals(150, SlidingWindowBuffer.DEFAULT_WINDOW_SIZE)
         assertEquals(50, SlidingWindowBuffer.DEFAULT_STRIDE)
-        assertEquals(250, SlidingWindowBuffer.DEFAULT_HISTORY_FRAMES)
+        assertEquals(160, SlidingWindowBuffer.DEFAULT_HISTORY_FRAMES)
         assertEquals(10, FeatureExtractor.DEFAULT_SPECTRAL_STRIDE)
         assertEquals(100, FeatureExtractor.DEFAULT_SPECTRAL_WINDOW)
+        // 最小精确解：150 窗口 + 9 帧滚动历史 = 159 → 向上对齐 10 帧网格 = 160。
+        SlidingWindowBuffer.requireGridCompatible(historyFrames = 160)
+        assertRejected("historyFrames=159（不足滚动历史且未对齐网格）") {
+            SlidingWindowBuffer.requireGridCompatible(historyFrames = 159)
+        }
+        assertRejected("historyFrames=155（不足滚动历史且未对齐网格）") {
+            SlidingWindowBuffer.requireGridCompatible(windowSize = 150, historyFrames = 155)
+        }
+        assertRejected("historyFrames=150（网格对齐但前 9 行缺少滚动历史）") {
+            SlidingWindowBuffer.requireGridCompatible(historyFrames = 150)
+        }
     }
 
     @Test

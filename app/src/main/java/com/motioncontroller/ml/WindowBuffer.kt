@@ -78,10 +78,12 @@ class SlidingWindowBuffer(
         const val DEFAULT_STRIDE = 50
 
         /**
-         * 计算历史帧上限：150 窗口 + 9 帧滚动历史 + 频域对齐余量（10 帧级）。
-         * 取 250 帧（5s）足够覆盖 100 帧频域窗与滚动历史的双重需求。
+         * 计算历史帧上限（Phase 6 Stage 6.4）：150 窗口 + 9 帧滚动历史 = 159 行最小精确需求；
+         * 频域要求 historyFrames 为 spectralStride(10) 的整数倍（保证 bufferStart 落在绝对 FFT 网格），
+         * 因此最小合法值为 160 帧（不再保留旧 250 帧里不会被最后 150 行使用的 90 帧）。
+         * 150/50/160 对 10 全部整除；模型末 150 行与旧的 250 帧缓冲逐位等价（见 HistoryCapacityDifferentialTest）。
          */
-        const val DEFAULT_HISTORY_FRAMES = 250
+        const val DEFAULT_HISTORY_FRAMES = 160
 
         /**
          * 校验 50Hz 网格对齐不变量（2026-10-31 audit HIGH）。
@@ -94,7 +96,10 @@ class SlidingWindowBuffer(
          *  - 之后：`bufferStart = totalFrames - frames.size`；缓冲未满时 = 0；满后
          *    `= windowSize + k*stride - historyFrames`。
          * 因此要求 `windowSize % spectralStride == 0`、`stride % spectralStride == 0`、
-         * `historyFrames % spectralStride == 0`（当前 150/50/250 对 10 全部整除）。
+         * `historyFrames % spectralStride == 0`（当前 150/50/160 对 10 全部整除）。
+         *
+         * 另要求 historyFrames 至少覆盖滚动窗口所需的前 9 帧历史（windowSize + rollingWindow - 1 = 159），
+         * 否则窗口前 9 行的滚动统计会退化为不完整窗口，静默偏离离线管线。
          *
          * @throws IllegalArgumentException 任一不变量被破坏（配置错误应尽早失败，而不是静默掉准确率）
          */
@@ -122,6 +127,12 @@ class SlidingWindowBuffer(
             require(historyFrames % spectralStride == 0) {
                 "historyFrames($historyFrames) 必须是 spectralStride($spectralStride) 的整数倍：" +
                     "否则历史窗口第 0 行对应的绝对帧号不是网格起点"
+            }
+            val minHistory = windowSize + FeatureExtractor.DEFAULT_ROLLING_WINDOW - 1
+            require(historyFrames >= minHistory) {
+                "historyFrames($historyFrames) 必须 >= windowSize($windowSize) + rollingWindow(" +
+                    "${FeatureExtractor.DEFAULT_ROLLING_WINDOW}) - 1 = $minHistory：" +
+                    "否则模型窗口前 9 行缺少滚动历史，会静默偏离离线特征"
             }
             require(windowSize >= spectralWindow) {
                 "windowSize($windowSize) 不能小于 spectralWindow($spectralWindow)：模型窗口内至少要有一次完整 FFT"

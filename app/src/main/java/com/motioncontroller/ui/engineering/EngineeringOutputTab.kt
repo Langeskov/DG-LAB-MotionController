@@ -42,6 +42,7 @@ internal fun EngineeringOutputTab(
     state: UiState,
     onApplyMapping: (MappingConfig) -> Unit,
     onManualOffset: (Float) -> Unit,
+    onMappingEditFinished: () -> Unit = {},
 ) {
     val strings = rememberUiStrings()
     val mapping = state.mapping
@@ -174,6 +175,7 @@ internal fun EngineeringOutputTab(
                             classBaseDraft.getOrElse(i) { 0f }.coerceIn(0f, 100f)
                         }
                         onApplyMapping(mapping.copy(classBase = updated))
+                        onMappingEditFinished()
                     },
                 )
             }
@@ -207,6 +209,7 @@ internal fun EngineeringOutputTab(
                 },
                 valueRange = -offsetLimit..offsetLimit,
                 steps = 0,
+                onValueChangeFinished = onMappingEditFinished,
             )
             McNotice(
                 title = strings.manualOffsetTitle,
@@ -235,6 +238,7 @@ internal fun EngineeringOutputTab(
                     onApplyMapping(
                         mapping.copy(safetyMax = safetyMaxDraft.roundToInt().coerceIn(0, 200)),
                     )
+                    onMappingEditFinished()
                 },
             )
             McNotice(

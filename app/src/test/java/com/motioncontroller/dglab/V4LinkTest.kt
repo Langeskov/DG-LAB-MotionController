@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -256,12 +257,13 @@ class V4LinkTest {
 
     @Test
     fun idleTimeoutIsLoggedWithoutStoppingRelay() {
-        val link = V4Link(idleTimeoutMs = 300).also { this.link = it }
+        val logs = CopyOnWriteArrayList<String>()
+        val link = V4Link(idleTimeoutMs = 300, logSink = logs::add).also { this.link = it }
         link.start("127.0.0.1", 0)
         awaitState(link) { it.relayRunning }
 
         val deadline = System.currentTimeMillis() + FakeDglabApp.TIMEOUT_MS
-        while ((!link.isRelayIdle || link.logLines.value.none { "idle_timeout" in it }) &&
+        while ((!link.isRelayIdle || logs.none { "idle_timeout" in it }) &&
             System.currentTimeMillis() < deadline
         ) {
             Thread.sleep(20)
@@ -269,8 +271,8 @@ class V4LinkTest {
         assertTrue("无 APP 接入超时后应标记 idle", link.isRelayIdle)
         assertTrue("单机形态不应主动停止中继", link.state.value.relayRunning)
         assertTrue(
-            "idle 应有日志: ${link.logLines.value.takeLast(5)}",
-            link.logLines.value.any { "idle_timeout" in it },
+            "idle 应有日志: ${logs.takeLast(5)}",
+            logs.any { "idle_timeout" in it },
         )
     }
 

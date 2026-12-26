@@ -20,8 +20,6 @@ object EnUiStrings : UiStrings {
     override val no = "NO"
     override val trueText = "TRUE"
     override val falseText = "FALSE"
-    override val showDetails = "show details"
-    override val hideDetails = "hide details"
 
     // ───────────────────────── 系统交互（Toast / 分享） ─────────────────────────
     override val toastCopied = "copied"
@@ -34,8 +32,6 @@ object EnUiStrings : UiStrings {
 
     // ───────────────────────── 三状态页面 ─────────────────────────
     override val screenPreflight = "PRE-FLIGHT"
-    override val screenOperation = "OPERATION"
-    override val screenEngineering = "ENGINEERING"
 
     // ───────────────────────── 启动动效 ─────────────────────────
     override val bootInitializing = "INITIALIZING"
@@ -109,7 +105,7 @@ object EnUiStrings : UiStrings {
     override val detailScalerInvalid = "scaler.json invalid — predictions untrustworthy"
     override val detailLoadingScaler = "loading scaler…"
     override val detailFixStale = "fix stale ({0}) — speed feature degraded"
-    override val detailNoFix = "no fix — speed feature degraded (accuracy −6.9pt)"
+    override val detailNoFix = "no fix — speed feature fed as 0 (STATIONARY accuracy may degrade)"
     override val detailClientAttached = "client attached · {0}"
     override val detailAppConnectHint = "open DG-LAB APP and connect to the address"
     override val coyoteDevice = "coyote device"
@@ -156,8 +152,6 @@ object EnUiStrings : UiStrings {
     override val motionStationary = "STATIONARY"
     override val motionWalking = "WALKING"
     override val motionCycling = "CYCLING"
-    override val motionCar = "CAR"
-    override val motionTrain = "TRAIN"
     override val motionPending = "PENDING"
     override val waitingForRecognition = "WAITING FOR RECOGNITION"
 
@@ -167,9 +161,6 @@ object EnUiStrings : UiStrings {
         "No fresh inference result while armed (screen off / sensor paused). " +
             "Control stays armed but muted until a new prediction arrives."
     override val engineFaultTitle = "engine fault"
-    override val tagEstop = "E-STOP"
-    override val lampApp = "APP"
-    override val lampDev = "DEV"
     override val tagAuto = "AUTO"
     override val tagManual = "MANUAL"
     override val groundSpeed = "ground speed"
@@ -227,23 +218,9 @@ object EnUiStrings : UiStrings {
     override val estopSubtitleOffline = "LINK OFFLINE — LOCAL LATCH ONLY"
     override val estopLatched = "E-STOP LATCHED"
     override val resetRequired = "RESET REQUIRED"
-    override val estopPhaseCommand = "command"
-    override val estopPhaseFrames = "frames"
-    override val estopPhaseAppAck = "app ack"
-    override val estopPhaseDevice = "device"
     override val estopValueIssued = "issued"
-    override val estopValueQueued = "queued"
-    override val estopValueNotQueued = "not queued"
-    override val estopValueAcked = "acked ({0})"
-    override val estopValuePending = "pending"
-    override val estopValueUnverified = "unverified"
     override val resetEstop = "reset e-stop"
     override val resetEstopSubtitle = "clears latch only — requires new startup self-check"
-    override val resetEstopDisabledSubtitle = "service offline — cannot reset"
-    override val resetEstopDialogTitle = "Reset E-STOP?"
-    override val resetEstopDialogBody =
-        "This only clears the latch. Output stays at 0 and START CONTROL must be " +
-            "pressed explicitly. Confirm the device is safe and no output is active."
 
     // ───────────────────────── E-STOP 全屏紧急模式 ─────────────────────────
     override val emergencyTitle = "EMERGENCY STOP"
@@ -303,8 +280,6 @@ object EnUiStrings : UiStrings {
         "CONTROL OUTPUT REMAINS DISARMED — it will not restart automatically."
     override val emergencyExitReinitTag = "SYSTEM REINITIALIZING"
     override val emergencyExitReinitTitle = "SYSTEM REINITIALIZING"
-    override val emergencyExitReinitBody =
-        "Checking the existing session. Services and handshakes are not restarted."
     override val emergencyRestoredTag = "CONTROL SESSION RESTORED"
     override val emergencyRestoredTitle = "CONTROL SESSION RESTORED"
     override val emergencyRestoredBody = "Control remains DISARMED. Press START when ready."
@@ -504,8 +479,8 @@ object EnUiStrings : UiStrings {
     override val gpsEverFix = "gps ever fix"
     override val gnssWarningTitle = "gnss warning"
     override val gnssWarningBody =
-        "Speed features are fed as 0 while GNSS is stale/unavailable; CAR/TRAIN accuracy drops " +
-            "without a fix (AGENTS.md §8)."
+        "Speed features are fed as 0 while GNSS is stale/unavailable; STATIONARY " +
+            "(including vehicle travel) accuracy may drop without a fix."
     override val inferencePipeline = "INFERENCE PIPELINE"
     override val bufferedFrames = "buffered frames"
     override val lastInference = "last inference"
@@ -520,26 +495,27 @@ object EnUiStrings : UiStrings {
     override val statusInactive = "INACTIVE"
     override val restRuleTitle = "rest rule"
     override val restRuleBody =
-        "CAR/CYCLING is forced to STATIONARY when gyroMean < {0} rad/s and accStd < {1} m/s² " +
-            "for {2} window(s). TRAIN is excluded on purpose."
+        "A CYCLING prediction is forced to STATIONARY when gyroMean < {0} rad/s and " +
+            "accStd < {1} m/s² for {2} window(s). CAR/TRAIN are already part of STATIONARY."
     override val recognitionPausedTitle = "recognition paused"
     override val recognitionPausedBody =
         "No fresh prediction for >3s (screen off / sensor pause). Intensity is forced to 0; " +
             "a new prediction resumes mapping but does not re-arm."
 
     // ───────────────────────── ENGINEERING · OUTPUT ─────────────────────────
-    override val waveNotImplementedTitle = "WAVEFORM / FREQUENCY OUTPUT NOT IMPLEMENTED IN THIS BUILD"
+    override val waveNotImplementedTitle = "DEVICE WAVEFORM / FREQUENCY OUTPUT NOT SUPPORTED"
     override val waveNotImplementedBody =
         "This build sends intensity operations only. No waveform preset, pulse width, " +
-            "frequency, duration or pattern parameter is transmitted to the device."
+            "frequency, duration or pattern parameter is transmitted to the device. The local " +
+            "intensity envelope in OPERATION only modulates intensity downward; it is not a device waveform."
     override val supportedOps = "SUPPORTED DEVICE OPERATIONS"
     override val opAddIntensity = "AddIntensity — relative delta"
     override val opSetIntensity = "SetIntensity — absolute, only v=0 accepted"
     override val opClear = "device.op.clear — clear all tasks"
     override val notSentTitle = "not sent"
     override val notSentBody =
-        "No waveform / frequency / duration fields exist in this app's protocol layer, " +
-            "so no such controls are provided here."
+        "No device waveform / frequency / duration fields exist in this app's protocol layer, " +
+            "so no such controls are provided here; use the local intensity envelope in OPERATION instead."
     override val channelIntensity = "CHANNEL INTENSITY"
     override val valueLabel = "value"
     override val channelA = "CH A"
@@ -652,9 +628,10 @@ object EnUiStrings : UiStrings {
     override val orderBody = "Newest first; up to 40 lines from the in-memory service / relay log buffer."
 
     // ───────────────────────── 锁屏快捷控制（前台通知 + Quick Settings Tile） ─────────────────────────
-    override val quickStatusRunning = "RUNNING · INTENSITY {0}"
-    override val quickStatusPaused = "PAUSED"
+    override val quickStatusRunning = "RUNNING · OUTPUT CMD {0}"
+    override val quickStatusPaused = "PAUSED · OUTPUT CMD 0"
     override val quickStatusEstopResetting = "E-STOP RESETTING"
+    override val quickStatusEstopResetFailed = "E-STOP RESET FAILED"
     override val quickConnAppOn = "APP CONNECTED"
     override val quickConnAppOff = "WAITING FOR APP"
     override val quickConnDeviceOn = "DEVICE READY"
@@ -662,6 +639,38 @@ object EnUiStrings : UiStrings {
     override val quickActionStop = "STOP"
     override val quickActionEstop = "E-STOP"
     override val quickTileStopped = "SERVICE NOT RUNNING"
+
+    // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
+    override val lockScreenPanelTitle = "LOCK SCREEN QUICK CONTROL"
+    override val lockScreenPanelNote =
+        "The lock screen only shows status and stop-type quick actions; starting, reset, intensity and " +
+            "waveform changes still require unlocking into the app. Lock screen notifications and buttons " +
+            "may be hidden if notification permission or the notification channel is disabled or restricted."
+    override val lockScreenPermissionLabel = "NOTIFICATION PERMISSION"
+    override val lockScreenChannelLabel = "NOTIFICATION CHANNEL"
+    override val lockScreenTileLabel = "QUICK SETTINGS TILE"
+    override val lockScreenStatusReady = "READY"
+    override val lockScreenStatusNeedsAttention = "NEEDS ATTENTION"
+    override val lockScreenStatusPermissionMissing = "Not granted (lock screen notifications hidden)"
+    override val lockScreenStatusNotificationsOff = "Turned off (enable in system settings)"
+    override val lockScreenStatusChannelMissing = "Not created yet (created when the foreground service starts)"
+    override val lockScreenStatusChannelBlocked = "Blocked (enable in system settings)"
+    override val lockScreenStatusChannelLow =
+        "Importance too low (Android 17 may hide lock screen notifications)"
+    override val lockScreenStatusChannelLockScreenHidden = "Hidden on lock screen (allow lock screen display)"
+    override val lockScreenStatusTileHint = "Add it to Quick Settings; tap while running on lock screen = STOP"
+    override val lockScreenStatusTileUnsupported =
+        "Add it manually in the Quick Settings editor (lock screen tap while running = STOP)"
+    override val lockScreenActionRequestPermission = "ALLOW NOTIFICATIONS"
+    override val lockScreenActionOpenNotificationSettings = "OPEN NOTIFICATION SETTINGS"
+    override val lockScreenActionOpenChannelSettings = "OPEN CHANNEL SETTINGS"
+    override val lockScreenActionAddTile = "ADD QUICK SETTINGS TILE"
+    override val lockScreenTileAdded = "Quick Settings tile added"
+    override val lockScreenTileAlreadyAdded = "Quick Settings tile already exists"
+    override val lockScreenTileNotAdded = "Quick Settings tile not added"
+    override val lockScreenTileAddError =
+        "Could not add the tile automatically; add it manually in the Quick Settings editor"
+    override val lockScreenTileAddUnsupported = "Add the tile manually in the Quick Settings editor"
 
     // ───────────────────────── 界面语言 ─────────────────────────
     override val languagePanelTitle = "INTERFACE LANGUAGE"

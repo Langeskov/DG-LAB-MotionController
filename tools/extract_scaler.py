@@ -128,13 +128,22 @@ def main() -> int:
         print(f"scaler_scale 存在非正值: {scale}", file=sys.stderr)
         return 7
 
-    label_map = ckpt.get("label_map") or LABEL_MAP
+    scheme = ckpt.get("label_scheme") or (ckpt.get("args") or {}).get("label_scheme")
+    if ckpt.get("label_map"):
+        label_map = ckpt["label_map"]
+    elif scheme == "3class":
+        label_map = {"STATIONARY": 0, "WALKING": 1, "CYCLING": 2}
+    elif scheme == "5class":
+        label_map = LABEL_MAP
+    else:
+        label_map = LABEL_MAP
     payload = {
         "valid": True,
         "mean": mean,
         "scale": scale,
         "featureNames": FEATURE_NAMES,
         "labelMap": label_map,
+        "labelScheme": scheme or "5class",
         "source": os.path.basename(args.checkpoint),
         "loadedVia": how,
     }

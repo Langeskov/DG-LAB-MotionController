@@ -138,7 +138,7 @@ object MappingJson {
             ?.map { it!! }
             ?: d.classBase
 
-        // 非法类别下标直接丢弃（TRAIN=4 合法，越界忽略）；字段缺失/非数组 → 默认集合
+        // 非法类别下标直接丢弃（3 类：0..2 合法，越界忽略）；字段缺失/非数组 → 默认集合
         val restClasses = (obj[KEY_REST_CLASSES] as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
             ?.filter { it in 0 until MotionClass.entries.size }

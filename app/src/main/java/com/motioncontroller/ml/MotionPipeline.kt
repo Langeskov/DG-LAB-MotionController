@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
  * ```
  * IMU(acc/gyro/rotation) + GNSS speed
  *   → 50Hz 流式重采样（[StreamingResampler]，>200ms 断段不插值）
- *   → 滑窗缓冲（[SlidingWindowBuffer]，150 帧窗口 / 50 帧步长，保留 250 帧历史）
+ *   → 滑窗缓冲（[SlidingWindowBuffer]，150 帧窗口 / 50 帧步长，保留 160 帧最小精确历史）
  *   → 24 维特征（[FeatureExtractor]）→ StandardScaler（[StandardScaler]）
  *   → ONNX（[MotionClassifier]）→ softmax → [MotionPrediction]
  * ```
@@ -41,9 +41,9 @@ import java.util.concurrent.TimeUnit
  * 与离线训练管线的一致性：
  *  - 重采样逐帧等价 `session_dataset.py::resample_frame`；
  *  - 特征提取直接复用 24 维参考实现（golden vector 校验，误差 <1e-5）；
- *  - 窗口计算时多带最多 250 帧历史，保证窗口前 9 行的滚动统计和频域窗口起点
- *    与"整段离线计算后再切窗"尽量一致；[SlidingWindowBuffer.requireGridCompatible]
- *    在启动时校验 150/50/250 对频域步长 10 的整除不变量（audit HIGH）。
+ *  - 窗口计算时带最多 160 帧历史（150 窗口 + 9 帧滚动历史，向上对齐到 10 帧频域网格）：最后 150 行
+ *    的滚动统计与频域窗口起点与旧的 250 帧历史逐位一致（Phase 6 差分验证）；[SlidingWindowBuffer.requireGridCompatible]
+ *    在启动时校验 150/50/160 对频域步长 10 的整除与滚动历史下限不变量（audit HIGH）。
  */
 class MotionPipeline(private val context: Context) : MotionPipelineApi {
 
@@ -83,15 +83,6 @@ class MotionPipeline(private val context: Context) : MotionPipelineApi {
          */
         private val classifierCache = ProcessModelCache<MotionClassifier>("motion_encoder.onnx") { clf ->
             clf.close()
-        }
-
-        /**
-         * 关闭并清空进程级模型缓存（幂等）。正常 service 生命周期不需要调用；保留给
-         * 测试/以后需要显式释放 native 资源的场景（如进入后台低内存模式）。
-         */
-        fun clearModelCaches() {
-            classifierCache.close()
-            scalerCache.close()
         }
     }
 
@@ -310,17 +301,6 @@ class MotionPipeline(private val context: Context) : MotionPipelineApi {
         Log.i(TAG, "pipeline stopped")
     }
 
-    override fun reset() {
-        synchronized(bufferLock) {
-            feeder.reset()
-            latestWindowEndElapsedNanos = 0L
-        }
-        inferenceQueue.clear()
-        lastReportedBufferedFrames = 0
-        _status.update { it.copy(bufferedFrames = 0) }
-        Log.i(TAG, "pipeline buffers reset")
-    }
-
     // ───────────────────────── 采集 → 重采样 → 缓冲 ─────────────────────────
 
     /** 传感器回调（IMU HandlerThread）：重采样 + 入窗缓冲，命中 stride 时投递推理任务。 */
@@ -399,8 +379,9 @@ class MotionPipeline(private val context: Context) : MotionPipelineApi {
      * 最近 [WINDOW_SIZE] 帧的运动能量：(陀螺仪模长均值 rad/s, 加速度模长标准差 m/s²)。
      *
      * 训练数据实测（10 个会话的离线窗口）：静止 gyro≈0.0006/acc_std≈0.004，
-     * 汽车 gyro 中位数 0.079、骑行 0.34、步行 1.9；而火车（TRAIN）与静止一样安静
-     * （gyro≈0.0014），所以能量只能用于「否定 CAR/CYCLING」，不能用于识别静止/火车。
+     * 汽车 gyro 中位数 0.079、骑行 0.34、步行 1.9；火车与静止一样安静（gyro≈0.0014）。
+     * 3 类模型已把汽车/火车并入 STATIONARY（人静止、载具可行驶），能量规则只用于
+     * 否定「几乎无振动却判 CYCLING」的矛盾结果。
      */
     private fun motionEnergy(rows: Array<DoubleArray>): Pair<Float, Float> {
         val start = (rows.size - WINDOW_SIZE).coerceAtLeast(0)
@@ -463,7 +444,7 @@ class MotionPipeline(private val context: Context) : MotionPipelineApi {
                 return
             }
             val classIndex = Softmax.argmax(probs)
-            // 5) 运动能量（用于映射层的「矛盾消除」：CAR/CYCLING 不可能在几乎静止的窗口出现）
+            // 5) 运动能量（用于映射层的「矛盾消除」：真正骑行不可能在几乎静止的窗口出现）
             val (gyroMean, accStd) = motionEnergy(rows)
             val elapsedMs = (SystemClock.elapsedRealtime() - startedAt).toInt()
 
@@ -561,10 +542,4 @@ class MotionPipeline(private val context: Context) : MotionPipelineApi {
             .use { it.readBytes() }
         return MotionClassifier.fromBytes(bytes)
     }
-
-    // ───────────────────────── 只读状态（调试/测试用） ─────────────────────────
-
-    /** 当前缓冲的真实帧数（可能大于一个窗口）。 */
-    val bufferedRawFrames: Int
-        get() = synchronized(bufferLock) { feeder.bufferedRawFrames }
 }

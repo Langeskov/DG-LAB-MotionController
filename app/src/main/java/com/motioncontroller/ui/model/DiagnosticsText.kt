@@ -15,7 +15,12 @@ object DiagnosticsText {
 
     private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
-    fun build(state: UiState, appVersion: String, nowMs: Long = System.currentTimeMillis()): String {
+    fun build(
+        state: UiState,
+        appVersion: String,
+        logs: List<String> = emptyList(),
+        nowMs: Long = System.currentTimeMillis(),
+    ): String {
         val time = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault()).format(stamp)
         val link = state.link
         val pipeline = state.pipeline
@@ -75,7 +80,7 @@ object DiagnosticsText {
             appendLine("pipelineError=${pipeline.lastError ?: "-"}")
             appendLine()
             appendLine("[RECENT LOGS]")
-            state.logs.takeLast(80).forEach { appendLine(it) }
+            logs.takeLast(80).forEach { appendLine(it) }
         }
     }
 }

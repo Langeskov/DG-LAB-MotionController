@@ -5,6 +5,15 @@
 > 背景：2026-11-05 数据审计发现 83.12% 的 174 个窗口错误中，114 个来自「窗口内 >50% 帧无 2s 内
 > GNSS 定位」、19 个来自 TRAIN 会话中的站停窗口、35 个来自疑似错标的 STATIONARY 窗口——**先修
 > 采集/标注契约，再补数据**；否则新数据会重复同样的错误。
+>
+> **2026-12-26 补充（训练目标三分类，采集/QA 契约不变）**：按产品语义，控制只关心人是否在动——
+> `WALKING`、`CYCLING` 之外的原始帧标签（`STATIONARY/CAR/TRAIN`）在构造训练目标时全部并入
+> `0=STATIONARY（人静止，载具可行驶）`；`WALKING=1, CYCLING=2`。raw 帧标签、§2 录制规则、§4 QA 阈值/
+> 判定与 `data_qa.py` 不变（`CAR_STANDING/TRAIN_STANDING` 在 3 类目标下不再构成目标错标，但仍按原口径
+> 报 WARN）；新的训练命令是 `train.py --label_scheme 3class`（已为默认），旧 5 类可用 `--label_scheme 5class`。
+> 2026-12-26 审计：32 raw 候选 → PASS 12 / WARN 14 / FAIL 6（含新的 12 秒 `CAR_20261217_164437`，其录制器
+> 自评 PASS 但训练侧 QA FAIL 拒训）+ 2 quarantine；可用 26 会话 / 25,991 窗口（新增 4 可用 / 5,991 窗口）。
+> 详细更新、对比实验与限制见 [`model-update-2026-12-26.md`](model-update-2026-12-26.md)。
 
 ---
 
@@ -217,3 +226,4 @@ cd Motion-ml
 |---|---|
 | 2026-11-05 | 首次数据审计：27 个可用会话、174 个错误归因；提出「先修契约再补数据」 |
 | 2026-11-06 | v1.0：写入本契约；MotionRecorder 增加锁定门禁/帧级标签/gps_ok/QA meta；Motion-ml 增加 session_qa.py 与帧级标签；tools/data_qa.py 入库门禁；坏会话移入 quarantine |
+| 2026-12-26 | 新增 5 raw 会话并审计（32 候选：12 PASS / 14 WARN / 6 FAIL；26 可用/25,991 窗口）；训练目标新增 3class 合并方案并由 Motion-ml 默认使用；模型与 ONNX/scaler 更新为 3 输出；采集/QA 原始契约保持不变 |

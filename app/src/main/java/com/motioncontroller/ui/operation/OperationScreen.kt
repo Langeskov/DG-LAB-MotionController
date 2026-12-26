@@ -57,15 +57,21 @@ import com.motioncontroller.ui.emergency.ControlSessionRestoredBanner
 import com.motioncontroller.ui.i18n.fmt
 import com.motioncontroller.ui.i18n.rememberUiStrings
 import com.motioncontroller.ui.i18n.uiCase
+import com.motioncontroller.ui.model.ControlAuthoritySnapshot
 import com.motioncontroller.ui.model.ControlModel
 import com.motioncontroller.ui.model.ControlPhase
+import com.motioncontroller.ui.model.EmergencyStopSnapshot
 import com.motioncontroller.ui.model.MappingSource
-import com.motioncontroller.ui.model.MotionDisplayModel
-import com.motioncontroller.ui.model.OutputModel
-import com.motioncontroller.ui.model.OutputProfileSnapshot
-import com.motioncontroller.ui.model.SpeedModel
-import com.motioncontroller.ui.model.SpeedSnapshot
+import com.motioncontroller.ui.model.MotionModeSnapshot
+import com.motioncontroller.ui.model.OperationAlertsSnapshot
+import com.motioncontroller.ui.model.OperationSlices
+import com.motioncontroller.ui.model.OperationTopSnapshot
+import com.motioncontroller.ui.model.OutputProfilePanelSnapshot
+import com.motioncontroller.ui.model.ReadinessSnapshot
+import com.motioncontroller.ui.model.SpeedGaugeSnapshot
 import com.motioncontroller.ui.model.SpeedStatus
+import com.motioncontroller.ui.model.StartStopSnapshot
+import com.motioncontroller.ui.model.WavePanelSnapshot
 import com.motioncontroller.ui.model.formatSpeedKmh
 import com.motioncontroller.ui.theme.McColors
 import com.motioncontroller.ui.theme.McType
@@ -98,14 +104,26 @@ fun OperationScreen(
     onReturnToAuto: () -> Unit,
     onManualOffset: (Float) -> Unit,
     onWaveConfig: (WaveConfig) -> Unit,
+    /** 连续配置编辑结束（滑杆抬手/离散按钮点击）→ 立即落盘去抖中的最新 MappingSnapshot。 */
+    onMappingEditFinished: () -> Unit = {},
     onOpenEngineering: () -> Unit,
     recoveryBanner: Boolean = false,
 ) {
     val strings = rememberUiStrings()
+    // Stage 6.3：在页面顶层统一派生稳定快照；各面板只接收自己真正读取的字段，
+    // 无关 UiState 变化不改变快照 + 稳定回调 → Compose 可跳过该面板重组（不改变任何派生语义）。
     val control = ControlModel.derive(state, strings)
-    val speed = SpeedModel.derive(state.pipeline)
-    val motion = MotionDisplayModel.effective(state)
-    val output = OutputModel.derive(state)
+    val top = OperationSlices.top(state)
+    val alerts = OperationSlices.alerts(state)
+    val speed = OperationSlices.speedGauge(state)
+    val motion = OperationSlices.motion(state, strings)
+    val authority = OperationSlices.controlAuthority(state, strings, control)
+    val output = OperationSlices.outputProfile(state)
+    val startStop = OperationSlices.startStop(state, strings, control)
+    val wave = OperationSlices.wave(state)
+    val readiness = OperationSlices.readiness(state)
+    val emergency = OperationSlices.emergencyStop(state)
+    val engineError = alerts.engineError
 
     Box(
         modifier = Modifier
@@ -117,7 +135,7 @@ fun OperationScreen(
             ),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            TopStatusBar(state = state, onOpenEngineering = onOpenEngineering)
+            TopStatusBar(snapshot = top, onOpenEngineering = onOpenEngineering)
             Spacer(Modifier.height(8.dp))
             Column(
                 modifier = Modifier
@@ -129,23 +147,23 @@ fun OperationScreen(
                 if (recoveryBanner) {
                     ControlSessionRestoredBanner()
                 }
-                if (state.recognitionPaused && state.armed) {
+                if (alerts.recognitionPausedWhileArmed) {
                     WarningBanner(
                         title = strings.warnRecognitionPausedTitle,
                         body = strings.warnRecognitionPausedBody,
                     )
                 }
-                if (state.engineError != null) {
+                if (engineError != null) {
                     WarningBanner(
                         title = strings.engineFaultTitle,
-                        body = state.engineError,
+                        body = engineError,
                         color = McColors.Danger,
                         glyph = "×",
                     )
                 }
                 // 急停复位后回到 OPERATION：设备停机状态仍无法通过 BLE 验证。
                 // 不阻塞用户查看/操作（START 仍有真实门禁），但必须持续提示，直到用户重新 START。
-                if (state.estopDeviceStopUnverified && !state.armed) {
+                if (alerts.estopUnverifiedWhileDisarmed) {
                     WarningBanner(
                         title = strings.checkEstopRecovery,
                         body = strings.detailEstopRecoveryUnverified,
@@ -159,25 +177,16 @@ fun OperationScreen(
                     verticalAlignment = Alignment.Top,
                 ) {
                     SpeedGaugePanel(
-                        speed = speed,
-                        armed = state.armed,
-                        recognitionPaused = state.recognitionPaused,
+                        snapshot = speed,
                         modifier = Modifier.weight(1.15f),
                     )
                     MotionModePanel(
-                        state = state,
-                        motionCode = motion.code,
-                        motionLabel = if (motion.available) {
-                            strings.motionClassLabel(motion.classIndex)
-                        } else {
-                            strings.waitingForRecognition
-                        },
-                        available = motion.available,
+                        snapshot = motion,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 // 数据失效必须明确提示，不能继续把旧值当实时速度。
-                when (speed.status) {
+                when (speed.speed.status) {
                     SpeedStatus.STALE -> WarningBanner(
                         title = strings.speedStatus(SpeedStatus.STALE),
                         body = strings.speedStaleNote,
@@ -191,36 +200,32 @@ fun OperationScreen(
                 }
 
                 ControlAuthorityPanel(
-                    state = state,
-                    controlPhase = control.phase,
+                    snapshot = authority,
                     onTakeManualControl = onTakeManualControl,
                     onSelectManualClass = onSelectManualClass,
                     onReturnToAuto = onReturnToAuto,
                 )
                 OutputProfilePanel(
-                    state = state,
-                    output = output,
+                    snapshot = output,
                     onManualOffset = onManualOffset,
+                    onEditFinished = onMappingEditFinished,
                 )
                 StartStopPanel(
-                    state = state,
-                    controlPhase = control.phase,
-                    startEnabled = control.startEnabled,
-                    stopEnabled = control.stopEnabled,
-                    blockers = control.blockers,
+                    snapshot = startStop,
                     onArm = onArm,
                     onDisarm = onDisarm,
                 )
                 WavePanel(
-                    state = state,
+                    snapshot = wave,
                     onWaveConfig = onWaveConfig,
+                    onEditFinished = onMappingEditFinished,
                 )
-                ReadinessPanel(state = state)
+                ReadinessPanel(snapshot = readiness)
                 Spacer(Modifier.height(2.dp))
             }
             Spacer(Modifier.height(6.dp))
             EmergencyStopBar(
-                state = state,
+                snapshot = emergency,
                 onEmergencyStop = onEmergencyStop,
             )
         }
@@ -230,7 +235,7 @@ fun OperationScreen(
 // ───────────────────────────── 顶部状态栏 ─────────────────────────────
 
 @Composable
-private fun TopStatusBar(state: UiState, onOpenEngineering: () -> Unit) {
+private fun TopStatusBar(snapshot: OperationTopSnapshot, onOpenEngineering: () -> Unit) {
     val strings = rememberUiStrings()
     Row(
         modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -254,9 +259,9 @@ private fun TopStatusBar(state: UiState, onOpenEngineering: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            LinkLamp(strings.readinessRelay, ok = state.link.relayRunning)
-            LinkLamp(strings.readinessApp, ok = state.appConnected)
-            LinkLamp(strings.readinessDevice, ok = state.deviceReady)
+            LinkLamp(strings.readinessRelay, ok = snapshot.relayRunning)
+            LinkLamp(strings.readinessApp, ok = snapshot.appConnected)
+            LinkLamp(strings.readinessDevice, ok = snapshot.deviceReady)
         }
         Spacer(Modifier.width(8.dp))
         GearButton(onClick = onOpenEngineering, contentDescription = strings.engineeringTitle)
@@ -284,11 +289,12 @@ private fun LinkLamp(label: String, ok: Boolean) {
 
 @Composable
 private fun SpeedGaugePanel(
-    speed: SpeedSnapshot,
-    armed: Boolean,
-    recognitionPaused: Boolean,
+    snapshot: SpeedGaugeSnapshot,
     modifier: Modifier = Modifier,
 ) {
+    val speed = snapshot.speed
+    val armed = snapshot.armed
+    val recognitionPaused = snapshot.recognitionPaused
     val strings = rememberUiStrings()
     val reduceMotion = rememberReduceMotion()
     val animatedSpeed by animateFloatAsState(
@@ -361,14 +367,15 @@ private fun SpeedGaugePanel(
 
 @Composable
 private fun MotionModePanel(
-    state: UiState,
-    motionCode: String,
-    motionLabel: String,
-    available: Boolean,
+    snapshot: MotionModeSnapshot,
     modifier: Modifier = Modifier,
 ) {
     val strings = rememberUiStrings()
-    val manual = state.manualClass != null
+    val motion = snapshot.motion
+    val motionCode = motion.code
+    val motionLabel = snapshot.label
+    val available = motion.available
+    val manual = snapshot.isManual
     val reduceMotion = rememberReduceMotion()
     val tagColor = if (manual) McColors.BlueAccent else McColors.SteelBlue
     McPanel(
@@ -412,14 +419,14 @@ private fun MotionModePanel(
 
 @Composable
 private fun ControlAuthorityPanel(
-    state: UiState,
-    controlPhase: ControlPhase,
+    snapshot: ControlAuthoritySnapshot,
     onTakeManualControl: (Int) -> Unit,
     onSelectManualClass: (Int) -> Unit,
     onReturnToAuto: () -> Unit,
 ) {
     val strings = rememberUiStrings()
-    val manual = state.manualClass
+    val manual = snapshot.manualClass
+    val estopLatched = snapshot.estopLatched
     val manualClass = manual?.let { MotionClass.of(it) }
     val accent = if (manual != null) McColors.BlueAccent else McColors.SteelBlue
     McPanel(accent = if (manual != null) McColors.BlueAccent.copy(alpha = 0.6f) else null) {
@@ -440,16 +447,16 @@ private fun ControlAuthorityPanel(
                 color = McColors.TextSecondary,
             )
             Spacer(Modifier.height(6.dp))
-            val initial = if (state.effectiveClass >= 0) state.effectiveClass else MotionClass.STATIONARY.ordinal
+            val initial = if (snapshot.effectiveClass >= 0) snapshot.effectiveClass else MotionClass.STATIONARY.ordinal
             TacticalButton(
                 text = strings.takeManualControl,
                 onClick = { onTakeManualControl(initial) },
-                enabled = !state.emergencyStopped,
+                enabled = !estopLatched,
                 variant = McButtonVariant.OUTLINE,
                 height = 52.dp,
                 subtitle = when {
-                    state.emergencyStopped -> strings.takeManualDisabledEstop
-                    state.armed -> strings.takeManualArmedNote
+                    estopLatched -> strings.takeManualDisabledEstop
+                    snapshot.armed -> strings.takeManualArmedNote
                     else -> null
                 },
             )
@@ -466,7 +473,7 @@ private fun ControlAuthorityPanel(
             ) {
                 McMiniButton(
                     glyph = "◀",
-                    onClick = { onSelectManualClass(cycleClass(state.manualClass, -1)) },
+                    onClick = { onSelectManualClass(cycleClass(manual, -1)) },
                     size = 40.dp,
                 )
                 Column(
@@ -487,12 +494,12 @@ private fun ControlAuthorityPanel(
                 }
                 McMiniButton(
                     glyph = "▶",
-                    onClick = { onSelectManualClass(cycleClass(state.manualClass, 1)) },
+                    onClick = { onSelectManualClass(cycleClass(manual, 1)) },
                     size = 40.dp,
                 )
             }
             Spacer(Modifier.height(6.dp))
-            val blocker = ControlModel.returnToAutoBlocker(state, strings)
+            val blocker = snapshot.returnToAutoBlocker
             TacticalButton(
                 text = strings.returnToAuto,
                 onClick = onReturnToAuto,
@@ -503,7 +510,7 @@ private fun ControlAuthorityPanel(
                 accent = if (blocker == null) McColors.BlueAccent else McColors.TextDim,
             )
         }
-        if (controlPhase == ControlPhase.ESTOP_LATCHED) {
+        if (estopLatched) {
             Spacer(Modifier.height(4.dp))
             Text(strings.controlSuspendedEstop, style = McType.caption, color = McColors.Danger)
         }
@@ -521,13 +528,14 @@ private fun cycleClass(current: Int?, delta: Int): Int {
 
 @Composable
 private fun OutputProfilePanel(
-    state: UiState,
-    output: OutputProfileSnapshot,
+    snapshot: OutputProfilePanelSnapshot,
     onManualOffset: (Float) -> Unit,
+    onEditFinished: () -> Unit = {},
 ) {
     val strings = rememberUiStrings()
+    val output = snapshot.output
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var offsetDraft by remember(state.manualOffset) { mutableStateOf(state.manualOffset) }
+    var offsetDraft by remember(snapshot.manualOffsetValue) { mutableStateOf(snapshot.manualOffsetValue) }
     val sourceColor = if (output.source == MappingSource.MANUAL) {
         McColors.BlueAccent
     } else {
@@ -630,8 +638,9 @@ private fun OutputProfilePanel(
                         offsetDraft = it
                         onManualOffset(it)
                     },
-                    valueRange = -state.mapping.manualLimit..state.mapping.manualLimit,
+                    valueRange = -snapshot.manualLimit..snapshot.manualLimit,
                     steps = 39,
+                    onValueChangeFinished = onEditFinished,
                     modifier = Modifier.weight(1f),
                     accent = McColors.BlueAccent,
                 )
@@ -641,6 +650,7 @@ private fun OutputProfilePanel(
                     onClick = {
                         offsetDraft = 0f
                         onManualOffset(0f)
+                        onEditFinished()
                     },
                 )
             }
@@ -701,24 +711,24 @@ private fun signed(value: Int): String = if (value > 0) "+$value" else "$value"
  *  - MOTION ENGINE：MODEL / SCALER / GNSS（运动识别能力是否就绪；GNSS 缺失不阻止控制，但会降低准确率）。
  */
 @Composable
-private fun ReadinessPanel(state: UiState) {
+private fun ReadinessPanel(snapshot: ReadinessSnapshot) {
     val strings = rememberUiStrings()
-    val relay = state.link.relayRunning
-    val app = state.appConnected
-    val device = state.deviceReady
-    val model = state.pipeline.modelLoaded
-    val scaler = state.pipeline.scalerValid
+    val relay = snapshot.relayRunning
+    val app = snapshot.appConnected
+    val device = snapshot.deviceReady
+    val model = snapshot.modelLoaded
+    val scaler = snapshot.pipelineScalerValid
     val controlReady = relay && app && device
     val motionReady = model && scaler
-    val suspended = state.emergencyStopped
+    val suspended = snapshot.emergencyStopped
     val overallColor = when {
         suspended -> McColors.Danger
         controlReady && motionReady -> McColors.Success
         else -> McColors.Warning
     }
     val gnssColor = when {
-        state.pipeline.gpsAvailable -> McColors.Success
-        state.pipeline.gpsEverFix -> McColors.Warning
+        snapshot.gpsAvailable -> McColors.Success
+        snapshot.gpsEverFix -> McColors.Warning
         else -> McColors.TextDim
     }
     McPanel {
@@ -751,7 +761,7 @@ private fun ReadinessPanel(state: UiState) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReadinessItem(strings.readinessModel, model)
                 ReadinessItem(strings.readinessScaler, scaler)
-                ReadinessItem(strings.readinessGnss, state.pipeline.gpsAvailable, color = gnssColor)
+                ReadinessItem(strings.readinessGnss, snapshot.gpsAvailable, color = gnssColor)
             }
         }
     }
@@ -780,28 +790,24 @@ private fun ReadinessItem(
 
 @Composable
 private fun StartStopPanel(
-    state: UiState,
-    controlPhase: ControlPhase,
-    startEnabled: Boolean,
-    stopEnabled: Boolean,
-    blockers: List<String>,
+    snapshot: StartStopSnapshot,
     onArm: () -> Unit,
     onDisarm: () -> Unit,
 ) {
     val strings = rememberUiStrings()
-    val phaseColor = when (controlPhase) {
+    val phaseColor = when (snapshot.phase) {
         ControlPhase.RUNNING -> McColors.Success
         ControlPhase.STARTING, ControlPhase.STOPPING -> McColors.Warning
         ControlPhase.FAULT, ControlPhase.ESTOP_LATCHED -> McColors.Danger
         ControlPhase.STANDBY -> McColors.TextDim
     }
-    McPanel(accent = if (state.armed) McColors.BlueAccent.copy(alpha = 0.4f) else null) {
+    McPanel(accent = if (snapshot.armed) McColors.BlueAccent.copy(alpha = 0.4f) else null) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SectionLabel(strings.controlEngine, color = McColors.TextDim)
             Spacer(Modifier.weight(1f))
             StatusLamp(color = phaseColor, size = 7.dp)
             Spacer(Modifier.width(5.dp))
-            val phaseText = strings.controlPhase(controlPhase)
+            val phaseText = strings.controlPhase(snapshot.phase)
             Text(
                 phaseText.uiCase(),
                 style = McType.label.cjkTuned(phaseText),
@@ -809,27 +815,26 @@ private fun StartStopPanel(
             )
         }
         Spacer(Modifier.height(6.dp))
-        if (!state.armed) {
+        if (!snapshot.armed) {
             TacticalButton(
                 text = strings.startControl,
                 onClick = onArm,
-                enabled = startEnabled,
+                enabled = snapshot.startEnabled,
                 height = 54.dp,
-                subtitle = if (startEnabled) {
+                subtitle = if (snapshot.startEnabled) {
                     fmt(
                         strings.startSubtitle,
-                        strings.mappingSource(
-                            if (state.manualClass != null) MappingSource.MANUAL else MappingSource.AUTO,
-                        ),
+                        strings.mappingSource(snapshot.mappingSource),
                     )
                 } else {
-                    blockers.firstOrNull() ?: strings.notReady
+                    snapshot.primaryBlocker ?: strings.notReady
                 },
             )
-            if (!startEnabled && blockers.size > 1) {
+            val extraBlockers = snapshot.extraBlockersText
+            if (!snapshot.startEnabled && extraBlockers != null) {
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    blockers.drop(1).joinToString(" · "),
+                    extraBlockers,
                     style = McType.caption,
                     color = McColors.Warning,
                 )
@@ -838,7 +843,7 @@ private fun StartStopPanel(
             TacticalButton(
                 text = strings.stopControl,
                 onClick = onDisarm,
-                enabled = stopEnabled,
+                enabled = snapshot.stopEnabled,
                 variant = McButtonVariant.OUTLINE,
                 height = 54.dp,
                 subtitle = strings.stopSubtitle,
@@ -857,11 +862,11 @@ private fun StartStopPanel(
  */
 @Composable
 private fun EmergencyStopBar(
-    state: UiState,
+    snapshot: EmergencyStopSnapshot,
     onEmergencyStop: () -> Unit,
 ) {
     val strings = rememberUiStrings()
-    if (state.emergencyStopped) {
+    if (snapshot.emergencyStopped) {
         // 防御性兜底：正常情况下页面已被 EmergencyScreen 替换，不会走到这里。
         Box(
             modifier = Modifier
@@ -896,7 +901,7 @@ private fun EmergencyStopBar(
                     color = McColors.TextOnDanger,
                 )
                 Text(
-                    if (state.link.relayRunning) {
+                    if (snapshot.relayRunning) {
                         strings.estopSubtitleOnline
                     } else {
                         strings.estopSubtitleOffline

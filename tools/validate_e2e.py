@@ -30,7 +30,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ML_DIR = os.path.join(ROOT, "Motion-ml", "dataset")
 
 LABEL_MAP = {"STATIONARY": 0, "WALKING": 1, "CYCLING": 2, "CAR": 3, "TRAIN": 4}
-LABEL_NAMES = [k for k, _ in sorted(LABEL_MAP.items(), key=lambda kv: kv[1])]
+ORIGINAL_LABEL_NAMES = [k for k, _ in sorted(LABEL_MAP.items(), key=lambda kv: kv[1])]
 DROP_FEATURES = ["yaw", "pitch", "roll"]
 TARGET_HZ = 50.0
 WINDOW = 150
@@ -156,6 +156,20 @@ def main() -> int:
     mean = np.asarray(scaler["mean"], dtype=np.float64)
     scale = np.asarray(scaler["scale"], dtype=np.float64)
     scale = np.where(scale == 0.0, 1.0, scale)
+    # 端侧真实类别表由 scaler.json 的 labelMap 给出：
+    #   旧 5 类模型含 CAR/TRAIN；新 3 类模型只有 STATIONARY/WALKING/CYCLING，
+    #   其中 CAR、TRAIN 原始帧标签按新语义并入 STATIONARY(0=人静止，载具可行驶)。
+    scaler_label_map = scaler.get("labelMap") or LABEL_MAP
+    LABEL_NAMES = [k for k, _ in sorted(scaler_label_map.items(), key=lambda kv: kv[1])]
+    raw_to_output = np.full(5, -1, dtype=np.int64)
+    for raw_name, raw_id in LABEL_MAP.items():
+        target_name = raw_name
+        if target_name not in scaler_label_map and raw_name in ("CAR", "TRAIN"):
+            target_name = "STATIONARY"
+        if target_name in scaler_label_map:
+            raw_to_output[raw_id] = int(scaler_label_map[target_name])
+    print(f"model output classes ({len(LABEL_NAMES)}): {LABEL_NAMES}; "
+          f"scaler labelScheme={scaler.get('labelScheme', 'legacy-5class')}")
 
     sessions = loader.SessionDataset(args.data, verbose=True).sessions
     if args.sessions.strip():
@@ -168,7 +182,7 @@ def main() -> int:
         by_label = {}
         for s in sessions:
             by_label.setdefault(s.label.upper(), []).append(s)
-        sessions = [by_label[k][0] for k in LABEL_NAMES if k in by_label]
+        sessions = [by_label[k][0] for k in ORIGINAL_LABEL_NAMES if k in by_label]
 
     import onnxruntime as ort
     sess = ort.InferenceSession(args.onnx, providers=["CPUExecutionProvider"])
@@ -208,6 +222,9 @@ def main() -> int:
             raise RuntimeError(f"窗口数({len(X)})与标签数({len(Y)})不一致")
         valid = Y >= 0
         X, Y = X[valid], Y[valid]
+        Y = raw_to_output[Y]
+        valid = Y >= 0
+        X, Y = X[valid], Y[valid]
         if len(X) == 0:
             print(f"  {s.session_id}: 窗口不足或标签无效，跳过")
             continue
@@ -219,7 +236,7 @@ def main() -> int:
         y_true.extend(Y.tolist())
         y_pred.extend(pred.tolist())
         acc = float((pred == Y).mean())
-        label_dist = {LABEL_NAMES[i]: int((Y == i).sum()) for i in np.unique(Y)}
+        label_dist = {LABEL_NAMES[int(i)]: int((Y == i).sum()) for i in np.unique(Y)}
         print(f"  {s.session_id:<28} label={s.label:<10} windows={len(pred):<5} acc={acc:.3f} "
               f"qa={qa_result.verdict} tags={label_dist}")
 

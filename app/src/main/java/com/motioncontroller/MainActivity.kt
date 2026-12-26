@@ -1,6 +1,9 @@
 package com.motioncontroller
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.StatusBarManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -9,9 +12,11 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -38,8 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.motioncontroller.mapping.MappingConfig
+import com.motioncontroller.mapping.WaveConfig
 import com.motioncontroller.service.ControllerService
 import com.motioncontroller.service.EstopResetPhase
+import com.motioncontroller.service.QuickControlTileService
 import com.motioncontroller.service.UiState
 import com.motioncontroller.ui.components.rememberReduceMotion
 import com.motioncontroller.ui.emergency.EmergencyScreen
@@ -53,6 +60,10 @@ import com.motioncontroller.ui.i18n.UiStrings
 import com.motioncontroller.ui.i18n.uiStringsFor
 import com.motioncontroller.ui.model.ConnectionMode
 import com.motioncontroller.ui.model.DiagnosticsText
+import com.motioncontroller.ui.model.LockScreenChannelState
+import com.motioncontroller.ui.model.LockScreenReadiness
+import com.motioncontroller.ui.model.LockScreenReadinessInput
+import com.motioncontroller.ui.model.LockScreenReadinessModel
 import com.motioncontroller.ui.model.RecoveryModel
 import com.motioncontroller.ui.operation.OperationScreen
 import com.motioncontroller.ui.preflight.PreflightScreen
@@ -74,16 +85,38 @@ class MainActivity : ComponentActivity() {
 
     private enum class Screen { PREFLIGHT, OPERATION, ENGINEERING, EMERGENCY }
 
+    /**
+     * OPERATION 面板的稳定回调集合（Stage 6.3）：在组合中 `remember` 一次，
+     * 调用时再读取当前 service/languageMode，避免每次 UiState 更新都生成新 lambda 破坏子面板跳过。
+     */
+    private class OperationActions(
+        val onArm: () -> Unit,
+        val onDisarm: () -> Unit,
+        val onEmergencyStop: () -> Unit,
+        val onTakeManualControl: (Int) -> Unit,
+        val onSelectManualClass: (Int) -> Unit,
+        val onReturnToAuto: () -> Unit,
+        val onManualOffset: (Float) -> Unit,
+        val onWaveConfig: (WaveConfig) -> Unit,
+        val onMappingEditFinished: () -> Unit,
+    )
+
     companion object {
         /** 快捷入口（通知内容点击 / Quick Settings Tile）请求进入完整 OPERATION 的 Intent extra（Phase 5）。 */
         const val EXTRA_OPEN_OPERATION = "com.motioncontroller.extra.OPEN_OPERATION"
+        /** 待消费的快捷入口请求（仅用于配置变化时保留一次待办；消费后为 false）。 */
+        private const val KEY_PENDING_OPEN_OPERATION = "pending_open_operation"
+        /** 是否已发起过通知运行时权限请求（用于区分首次请求与“不再询问”后转系统设置）。 */
+        private const val KEY_NOTIFICATION_PERMISSION_REQUESTED = "notification_permission_requested"
     }
 
     private var service: ControllerService? = null
     private var collectJob: Job? = null
     private var uiState by mutableStateOf(UiState())
+    /** 展示诊断日志（独立于 UiState，仅 ENGINEERING → DIAGNOSTICS 消费；250ms 批量发布）。 */
+    private var uiLogs by mutableStateOf<List<String>>(emptyList())
     private var serviceBound by mutableStateOf(false)
-    private var appVersion: String = "1.0"
+    private var appVersion: String = "1.7.0"
 
     /** 快捷入口（通知/Tile）请求进入 OPERATION；组合侧 LaunchedEffect 消费后清零（Phase 5）。 */
     private var pendingOpenOperation by mutableStateOf(false)
@@ -91,17 +124,36 @@ class MainActivity : ComponentActivity() {
     /** 界面语言模式（SYSTEM/ZH/EN），持久化在 SharedPreferences（键 `ui_language`）。 */
     private var languageMode by mutableStateOf(LanguageMode.SYSTEM)
 
+    /** 锁屏快捷控制可达性（通知权限/通知渠道/添加磁贴），在 resume、权限回调与绑定服务后刷新。 */
+    private var lockScreenReadiness by mutableStateOf(
+        LockScreenReadinessModel.derive(
+            LockScreenReadinessInput(
+                notificationPermissionGranted = false,
+                notificationsEnabled = false,
+                channelState = LockScreenChannelState.NOT_CREATED,
+                tileAddSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+            ),
+        ),
+    )
+
     private val permissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            // 权限结果回来后更新“锁屏快捷控制”就绪面板（不改变任何控制状态）。
+            refreshLockScreenReadiness()
+        }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val svc = (binder as? ControllerService.LocalBinder)?.service() ?: return
             service = svc
             serviceBound = true
+            // 前台服务启动时才会创建通知渠道；绑定后刷新一次渠道健康状态。
+            refreshLockScreenReadiness()
             collectJob?.cancel()
             collectJob = lifecycleScope.launch {
-                svc.uiState.collect { uiState = it }
+                // 日志与高频业务状态分离收集（Stage 6.1）：日志更新不触发 UiState 更新。
+                launch { svc.uiState.collect { uiState = it } }
+                launch { svc.logs.collect { uiLogs = it } }
             }
         }
 
@@ -113,7 +165,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleQuickIntent(intent)
+        // G8：快捷 Intent 只能在首次创建时消费；配置变化/进程重建恢复时不重放旧 extra，
+        // 只恢复尚未消费的待办标志（消费后为 false，因此不会在之后重建时误跳 OPERATION）。
+        if (savedInstanceState == null) {
+            handleQuickIntent(intent)
+        } else {
+            pendingOpenOperation = savedInstanceState.getBoolean(KEY_PENDING_OPEN_OPERATION, false)
+            intent?.removeExtra(EXTRA_OPEN_OPERATION)
+        }
         // Edge-to-edge：应用背景延伸到状态栏/导航栏后方；系统栏保持透明，颜色由页面根背景决定。
         // 系统图标始终用浅色（SystemBarStyle.dark = 深色底 + 浅色图标）。
         enableEdgeToEdge(
@@ -127,11 +186,28 @@ class MainActivity : ComponentActivity() {
         window.isNavigationBarContrastEnforced = false
         appVersion = readAppVersion()
         languageMode = LanguagePreferences.read(this)
+        refreshLockScreenReadiness()
         requestRuntimePermissions()
 
         setContent {
             MotionControllerTheme {
                 val strings = uiStringsFor(languageMode)
+                val operationActions = remember {
+                    OperationActions(
+                        onArm = { service?.arm() },
+                        onDisarm = { service?.disarm() },
+                        onEmergencyStop = { service?.emergencyStop() },
+                        onTakeManualControl = { index -> service?.overrideMotionClass(index) },
+                        onSelectManualClass = { index -> service?.overrideMotionClass(index) },
+                        onReturnToAuto = {
+                            val ok = service?.returnToAuto() ?: false
+                            if (!ok) toast(currentStrings().toastReturnToAutoRejected)
+                        },
+                        onManualOffset = { service?.setManualOffset(it) },
+                        onWaveConfig = { cfg -> service?.setWaveConfig(cfg) },
+                        onMappingEditFinished = { service?.flushMappingPersistence() },
+                    )
+                }
                 CompositionLocalProvider(LocalUiStrings provides strings) {
                 var screenOrdinal by rememberSaveable { mutableIntStateOf(Screen.PREFLIGHT.ordinal) }
                 val screen = Screen.entries[screenOrdinal.coerceIn(0, Screen.entries.lastIndex)]
@@ -379,17 +455,15 @@ class MainActivity : ComponentActivity() {
                             state = uiState,
                             // 恢复成功后的短暂提示，放在 OPERATION 正常内容流中，不覆盖标题/链路栏。
                             recoveryBanner = showRestoredBanner,
-                            onArm = { service?.arm() },
-                            onDisarm = { service?.disarm() },
-                            onEmergencyStop = { service?.emergencyStop() },
-                            onTakeManualControl = { index -> service?.overrideMotionClass(index) },
-                            onSelectManualClass = { index -> service?.overrideMotionClass(index) },
-                            onReturnToAuto = {
-                                val ok = service?.returnToAuto() ?: false
-                                if (!ok) toast(strings.toastReturnToAutoRejected)
-                            },
-                            onManualOffset = { service?.setManualOffset(it) },
-                            onWaveConfig = { cfg -> service?.setWaveConfig(cfg) },
+                            onArm = operationActions.onArm,
+                            onDisarm = operationActions.onDisarm,
+                            onEmergencyStop = operationActions.onEmergencyStop,
+                            onTakeManualControl = operationActions.onTakeManualControl,
+                            onSelectManualClass = operationActions.onSelectManualClass,
+                            onReturnToAuto = operationActions.onReturnToAuto,
+                            onManualOffset = operationActions.onManualOffset,
+                            onWaveConfig = operationActions.onWaveConfig,
+                            onMappingEditFinished = operationActions.onMappingEditFinished,
                             onOpenEngineering = openEngineering,
                         )
 
@@ -407,24 +481,34 @@ class MainActivity : ComponentActivity() {
 
                         renderScreen == Screen.ENGINEERING -> EngineeringScreen(
                             state = uiState,
+                            logs = uiLogs,
                             appVersion = appVersion,
                             languageMode = languageMode,
+                            lockScreenReadiness = lockScreenReadiness,
                             onLanguageModeChange = { mode -> applyLanguageMode(mode) },
+                            onRequestNotificationPermission = { requestNotificationPermissionForLockScreen() },
+                            onOpenAppNotificationSettings = { openAppNotificationSettings() },
+                            onOpenChannelSettings = { openNotificationChannelSettings() },
+                            onAddQuickTile = { requestAddQuickTile() },
                             onBack = closeEngineering,
                             onCopyAddress = { copyText(strings.copyLabelAddress, uiState.address) },
                             onRestartRelay = { host, port -> restartEngine(host, port) },
                             onApplyMapping = { cfg: MappingConfig -> service?.updateMappingConfig(cfg) },
                             onManualOffset = { service?.setManualOffset(it) },
+                            onMappingEditFinished = { service?.flushMappingPersistence() },
                             onCopyLogs = {
+                                // 复制走同步最新快照，包含尚未到 250ms 批量窗口的最近日志。
+                                val latestLogs = service?.currentLogs() ?: uiLogs
                                 copyText(
                                     strings.shareSubjectLogs,
-                                    uiState.logs.takeLast(120).joinToString("\n"),
+                                    latestLogs.takeLast(120).joinToString("\n"),
                                 )
                             },
                             onExportDiagnostics = {
+                                val latestLogs = service?.currentLogs() ?: uiLogs
                                 shareText(
                                     strings.shareSubjectDiagnostics,
-                                    DiagnosticsText.build(uiState, appVersion),
+                                    DiagnosticsText.build(uiState, appVersion, latestLogs),
                                 )
                             },
                         )
@@ -444,20 +528,40 @@ class MainActivity : ComponentActivity() {
         bindService(intent, connection, Context.BIND_AUTO_CREATE)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // 从系统通知/渠道设置返回后刷新就绪面板（权限/渠道/通知开关可能已变化）。
+        refreshLockScreenReadiness()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // 新 Intent 必须替换 Activity 当前 Intent，否则后续 getIntent()/重建看到旧 extra。
+        setIntent(intent)
         handleQuickIntent(intent)
     }
 
-    /** 通知内容点击 / Quick Settings Tile → 请求进入完整 OPERATION（真正的导航在组合内完成）。 */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_PENDING_OPEN_OPERATION, pendingOpenOperation)
+    }
+
+    /**
+     * 通知内容点击 / Quick Settings Tile → 请求进入完整 OPERATION（真正的导航在组合内完成）。
+     * 一次性消费：读取后立刻从 Intent 移除 extra；组合侧消费 pending 标志后清零。
+     */
     private fun handleQuickIntent(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_OPEN_OPERATION, false) == true) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(EXTRA_OPEN_OPERATION, false)) {
             pendingOpenOperation = true
         }
+        intent.removeExtra(EXTRA_OPEN_OPERATION)
     }
 
     override fun onStop() {
         super.onStop()
+        // 页面退出/后台时立刻落盘尚未到 250ms 的配置（手势结束回调被系统手势/TalkBack 等跳过时兜底）。
+        service?.flushMappingPersistence()
         collectJob?.cancel()
         collectJob = null
         serviceBound = false
@@ -491,6 +595,8 @@ class MainActivity : ComponentActivity() {
     private fun applyLanguageMode(mode: LanguageMode) {
         languageMode = mode
         LanguagePreferences.write(this, mode)
+        // 立即同步前台通知/磁贴文案（只刷新展示；服务未绑定/未启动时由后续刷新兜底）。
+        service?.refreshQuickControlForLanguage()
     }
 
     private fun copyText(label: String, text: String) {
@@ -519,9 +625,109 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
+    // ───────────────────────── 锁屏快捷控制可达性（Phase 5.1 Iteration 3） ─────────────────────────
+
+    /** 读取真实系统状态并更新“锁屏快捷控制”就绪面板（仅在主线程调用）。 */
+    private fun refreshLockScreenReadiness() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        val notificationsEnabled = runCatching { nm.areNotificationsEnabled() }.getOrDefault(false)
+        val channel = runCatching { nm.getNotificationChannel(ControllerService.CHANNEL_ID) }.getOrNull()
+        val channelState = when {
+            channel == null -> LockScreenChannelState.NOT_CREATED
+            channel.importance == NotificationManager.IMPORTANCE_NONE -> LockScreenChannelState.BLOCKED
+            channel.importance < NotificationManager.IMPORTANCE_DEFAULT -> LockScreenChannelState.IMPORTANCE_LOW
+            channel.lockscreenVisibility == Notification.VISIBILITY_SECRET ->
+                LockScreenChannelState.LOCKSCREEN_HIDDEN
+            else -> LockScreenChannelState.OK
+        }
+        lockScreenReadiness = LockScreenReadinessModel.derive(
+            LockScreenReadinessInput(
+                notificationPermissionGranted = permissionGranted,
+                notificationsEnabled = notificationsEnabled,
+                channelState = channelState,
+                tileAddSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+            ),
+        )
+    }
+
+    /** 请求通知运行时权限；若系统已“不再询问”，改为打开应用通知设置。 */
+    private fun requestNotificationPermissionForLockScreen() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            openAppNotificationSettings()
+            return
+        }
+        val prefs = getSharedPreferences(LanguagePreferences.PREFS_FILE, Context.MODE_PRIVATE)
+        val askedBefore = prefs.getBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, false)
+        val canShowRationale = shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        if (askedBefore && !canShowRationale) {
+            openAppNotificationSettings()
+            return
+        }
+        prefs.edit().putBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, true).apply()
+        permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+    }
+
+    /** 系统「应用通知」设置页（用户关闭通知总开关或权限被永久拒绝时的兜底入口）。 */
+    private fun openAppNotificationSettings() {
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+            )
+        }
+    }
+
+    /** 前台通知渠道 `controller_channel_v2` 的系统设置页（重要性/锁屏显示/关闭状态）。 */
+    private fun openNotificationChannelSettings() {
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, ControllerService.CHANNEL_ID),
+            )
+        }
+    }
+
+    /**
+     * 引导添加 Quick Settings Tile：Android 13+ 调系统确认框；Android 12 无该 API，
+     * 提示用户在快捷设置编辑中手动添加（Tile 本身在 API 32+ 均可用）。
+     */
+    private fun requestAddQuickTile() {
+        val strings = currentStrings()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            toast(strings.lockScreenTileAddUnsupported)
+            return
+        }
+        runCatching {
+            val statusBarManager = getSystemService(StatusBarManager::class.java)
+            statusBarManager.requestAddTileService(
+                ComponentName(this, QuickControlTileService::class.java),
+                strings.appName,
+                Icon.createWithResource(this, R.drawable.ic_status_pulse),
+                mainExecutor,
+                java.util.function.Consumer<Int> { result ->
+                    val message = when (result) {
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> strings.lockScreenTileAdded
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                            strings.lockScreenTileAlreadyAdded
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED ->
+                            strings.lockScreenTileNotAdded
+                        else -> strings.lockScreenTileAddError
+                    }
+                    toast(message)
+                },
+            )
+        }.onFailure {
+            toast(strings.lockScreenTileAddError)
+        }
+    }
+
     private fun readAppVersion(): String = runCatching {
         packageManager.getPackageInfo(packageName, 0).versionName
-    }.getOrNull() ?: "1.0"
+    }.getOrNull() ?: "1.7.0"
 
     private fun requestRuntimePermissions() {
         val required = buildList {
@@ -533,6 +739,12 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
         if (required.isNotEmpty()) {
+            if (required.contains(Manifest.permission.POST_NOTIFICATIONS)) {
+                getSharedPreferences(LanguagePreferences.PREFS_FILE, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_NOTIFICATION_PERMISSION_REQUESTED, true)
+                    .apply()
+            }
             permissionLauncher.launch(required.toTypedArray())
         }
     }

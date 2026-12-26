@@ -9,7 +9,7 @@ import org.junit.Test
 class MappingJsonTest {
 
     private val custom = MappingConfig(
-        classBase = listOf(1f, 12f, 23f, 34f, 45f),
+        classBase = listOf(1f, 12f, 23f),
         manualLimit = 25f,
         safetyMax = 80,
         switchWindows = 3,
@@ -20,7 +20,7 @@ class MappingJsonTest {
         restGyroThreshold = 0.03f,
         restAccStdThreshold = 0.07f,
         restWindows = 3,
-        restOverrideClasses = setOf(MotionClass.CYCLING.ordinal, MotionClass.TRAIN.ordinal),
+        restOverrideClasses = setOf(MotionClass.CYCLING.ordinal, MotionClass.WALKING.ordinal),
     )
 
     @Test
@@ -51,20 +51,22 @@ class MappingJsonTest {
     }
 
     @Test
-    fun `classBase 维度错误回退默认`() {
+    fun `旧五类 classBase 或维度错误回退三类默认值`() {
         val snapshot = MappingJson.decode(
-            """{"version":1,"config":{"classBase":[1,2,3],"safetyMax":70},"manualOffset":5}""",
+            """{"version":1,"config":{"classBase":[0,10,20,30,40],"safetyMax":70},"manualOffset":5}""",
         )
-        // classBase 维度不对 → 回退默认；其余合法字段保留
-        assertEquals(MappingConfig.Default.classBase, snapshot.config.classBase)
+        // 旧版 5 类 classBase 与 3 类契约不匹配 → 回退默认 [0,10,20]；其余合法字段保留
+        assertEquals(listOf(0f, 10f, 20f), snapshot.config.classBase)
         assertEquals(70, snapshot.config.safetyMax)
         assertEquals(5f, snapshot.manualOffset, 1e-4f)
+        val wrongSize = MappingJson.decode("""{"config":{"classBase":[1,2]}}""")
+        assertEquals(MappingConfig.Default.classBase, wrongSize.config.classBase)
     }
 
     @Test
     fun `classBase 非数值元素回退默认`() {
         val snapshot = MappingJson.decode(
-            """{"config":{"classBase":[0,10,20,"oops",40]}}""",
+            """{"config":{"classBase":[0,10,"oops"]}}""",
         )
         assertEquals(MappingConfig.Default.classBase, snapshot.config.classBase)
     }

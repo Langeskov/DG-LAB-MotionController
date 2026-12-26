@@ -39,8 +39,6 @@ interface UiStrings {
     val no: String
     val trueText: String
     val falseText: String
-    val showDetails: String
-    val hideDetails: String
 
     // ───────────────────────── 系统交互（Toast / 分享） ─────────────────────────
     val toastCopied: String
@@ -53,8 +51,6 @@ interface UiStrings {
 
     // ───────────────────────── 三状态页面 ─────────────────────────
     val screenPreflight: String
-    val screenOperation: String
-    val screenEngineering: String
 
     // ───────────────────────── 启动动效 ─────────────────────────
     val bootInitializing: String
@@ -181,8 +177,6 @@ interface UiStrings {
     val motionStationary: String
     val motionWalking: String
     val motionCycling: String
-    val motionCar: String
-    val motionTrain: String
     val motionPending: String
     val waitingForRecognition: String
 
@@ -190,9 +184,6 @@ interface UiStrings {
     val warnRecognitionPausedTitle: String
     val warnRecognitionPausedBody: String
     val engineFaultTitle: String
-    val tagEstop: String
-    val lampApp: String
-    val lampDev: String
     val tagAuto: String
     val tagManual: String
     val groundSpeed: String
@@ -254,22 +245,9 @@ interface UiStrings {
     val estopSubtitleOffline: String
     val estopLatched: String
     val resetRequired: String
-    val estopPhaseCommand: String
-    val estopPhaseFrames: String
-    val estopPhaseAppAck: String
-    val estopPhaseDevice: String
     val estopValueIssued: String
-    val estopValueQueued: String
-    val estopValueNotQueued: String
-    /** 占位符：{0} = APP 回执 reason。 */
-    val estopValueAcked: String
-    val estopValuePending: String
-    val estopValueUnverified: String
     val resetEstop: String
     val resetEstopSubtitle: String
-    val resetEstopDisabledSubtitle: String
-    val resetEstopDialogTitle: String
-    val resetEstopDialogBody: String
 
     // ───────────────────────── E-STOP 全屏紧急模式 ─────────────────────────
     val emergencyTitle: String
@@ -324,7 +302,6 @@ interface UiStrings {
     /** 复位成功后的退出转场：SYSTEM REINITIALIZING（第二段）。 */
     val emergencyExitReinitTag: String
     val emergencyExitReinitTitle: String
-    val emergencyExitReinitBody: String
     /** 恢复检查通过、回到 OPERATION 后的短暂提示。 */
     val emergencyRestoredTag: String
     val emergencyRestoredTitle: String
@@ -644,10 +621,16 @@ interface UiStrings {
     val orderBody: String
 
     // ───────────────────────── 锁屏快捷控制（前台通知 + Quick Settings Tile） ─────────────────────────
-    /** 占位符：{0} = 当前强度。 */
+    /**
+     * 占位符：{0} = 控制侧当前输出指令（OUTPUT CMD）。
+     * 注意：这是本应用下发的强度指令，不是 DG-LAB APP 上报值或设备实测输出。
+     */
     val quickStatusRunning: String
+    /** 看门狗暂停输出时的主标题（固定强调输出为 0，不暗示正常运行）。 */
     val quickStatusPaused: String
     val quickStatusEstopResetting: String
+    /** 急停复位失败：锁存仍保持，必须与普通“急停锁存/复位中”区分。 */
+    val quickStatusEstopResetFailed: String
     val quickConnAppOn: String
     val quickConnAppOff: String
     val quickConnDeviceOn: String
@@ -655,6 +638,33 @@ interface UiStrings {
     val quickActionStop: String
     val quickActionEstop: String
     val quickTileStopped: String
+
+    // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
+    /** 工程页「锁屏快捷控制」就绪面板。 */
+    val lockScreenPanelTitle: String
+    val lockScreenPanelNote: String
+    val lockScreenPermissionLabel: String
+    val lockScreenChannelLabel: String
+    val lockScreenTileLabel: String
+    val lockScreenStatusReady: String
+    val lockScreenStatusNeedsAttention: String
+    val lockScreenStatusPermissionMissing: String
+    val lockScreenStatusNotificationsOff: String
+    val lockScreenStatusChannelMissing: String
+    val lockScreenStatusChannelBlocked: String
+    val lockScreenStatusChannelLow: String
+    val lockScreenStatusChannelLockScreenHidden: String
+    val lockScreenStatusTileHint: String
+    val lockScreenStatusTileUnsupported: String
+    val lockScreenActionRequestPermission: String
+    val lockScreenActionOpenNotificationSettings: String
+    val lockScreenActionOpenChannelSettings: String
+    val lockScreenActionAddTile: String
+    val lockScreenTileAdded: String
+    val lockScreenTileAlreadyAdded: String
+    val lockScreenTileNotAdded: String
+    val lockScreenTileAddError: String
+    val lockScreenTileAddUnsupported: String
 
     // ───────────────────────── 界面语言 ─────────────────────────
     val languagePanelTitle: String
@@ -712,8 +722,6 @@ interface UiStrings {
         MotionClass.STATIONARY -> motionStationary
         MotionClass.WALKING -> motionWalking
         MotionClass.CYCLING -> motionCycling
-        MotionClass.CAR -> motionCar
-        MotionClass.TRAIN -> motionTrain
         null -> motionPending
     }
 

@@ -1,6 +1,7 @@
 package com.motioncontroller.ui.model
 
 import com.motioncontroller.service.ControlTransition
+import com.motioncontroller.service.EstopResetPhase
 import com.motioncontroller.service.UiState
 import com.motioncontroller.ui.i18n.UiStrings
 import com.motioncontroller.ui.i18n.fmt
@@ -23,11 +24,14 @@ enum class QuickAction { NONE, OPEN_OPERATION, QUICK_STOP }
  *    通知上的急停按钮退化为「重发停止命令」（幂等安全，同 EmergencyScreen 的重发入口）。
  */
 data class QuickControlSnapshot(
-    /** 主状态行：控制阶段（运行时含当前强度；急停/复位中直接可见）。 */
+    /**
+     * 主状态行：控制阶段；运行时为控制侧输出指令（OUTPUT CMD，不代表 APP 上报或设备实测值），
+     * 暂停/故障/急停复位失败等异常状态直接作为主标题。
+     */
     val headline: String,
     /** 连接行：APP / 设备连接状态。 */
     val connectionLine: String,
-    /** 次要行：控制来源（自动/人工接管）+ 有效类别 + 识别暂停标记。 */
+    /** 次要行：控制来源（自动/人工接管）+ 有效类别；故障/复位失败时展示原因。 */
     val detailLine: String,
     val tileState: QuickTileState,
 )
@@ -37,15 +41,24 @@ object QuickControlModel {
     /**
      * 从真实 [UiState] 派生锁屏展示。复用 [ControlModel] 的控制阶段判定（同一状态机，
      * 不允许通知/Tile 另起一套），文案全部来自 [UiStrings]（跟随界面语言设置）。
+     *
+     * 状态优先级：急停复位失败 / 复位中 / 锁存 → 故障 → 服务未运行 → 启动中 → 识别暂停 →
+     * 运行中 → 其他控制阶段。安全相关状态优先，避免被“服务未运行”吞掉。
      */
     fun derive(state: UiState, strings: UiStrings): QuickControlSnapshot {
         val control = ControlModel.derive(state, strings)
         val serviceUp = state.serviceRunning || state.engineLoading
+        val faulted = control.phase == ControlPhase.FAULT
+        val resetFailed = state.emergencyStopped && state.estopResetPhase == EstopResetPhase.FAILED
+        val paused = state.armed && state.recognitionPaused
         val headline = when {
-            !serviceUp -> strings.quickTileStopped
+            resetFailed -> strings.quickStatusEstopResetFailed
             state.emergencyStopped && state.estopResetInProgress -> strings.quickStatusEstopResetting
             state.emergencyStopped -> strings.estopLatched
+            faulted -> strings.phaseFault
+            !serviceUp -> strings.quickTileStopped
             state.engineLoading -> strings.phaseStarting
+            paused -> strings.quickStatusPaused
             control.phase == ControlPhase.RUNNING -> fmt(strings.quickStatusRunning, state.currentIntensity)
             else -> strings.controlPhase(control.phase)
         }
@@ -53,15 +66,22 @@ object QuickControlModel {
             if (state.appConnected) strings.quickConnAppOn else strings.quickConnAppOff,
             if (state.deviceReady) strings.quickConnDeviceOn else strings.quickConnDeviceOff,
         ).joinToString(" · ")
-        val detailLine = buildList {
+        val normalDetail = buildList {
             add(
                 strings.mappingSource(
                     if (state.manualOverrideActive) MappingSource.MANUAL else MappingSource.AUTO,
                 ),
             )
             add(strings.motionClassLabel(state.effectiveClass))
-            if (state.recognitionPaused) add(strings.quickStatusPaused)
         }.joinToString(" · ")
+        // 故障 / 复位失败优先展示真实原因；识别暂停已由主标题表达，不再在详情行重复。
+        val detailLine = when {
+            resetFailed -> state.estopResetFailure
+                ?.let { strings.estopResetFailureText(it) }
+                ?: normalDetail
+            faulted -> state.engineError?.takeIf { it.isNotBlank() } ?: normalDetail
+            else -> normalDetail
+        }
         val tileState = when {
             !serviceUp -> QuickTileState.UNAVAILABLE
             state.emergencyStopped || state.armed -> QuickTileState.ACTIVE
@@ -74,6 +94,40 @@ object QuickControlModel {
             tileState = tileState,
         )
     }
+
+    /**
+     * 展开通知的大文本内容。标题已由 NotificationCompat 的 contentTitle 展示，
+     * 这里不再重复 headline，只放第二、三行（避免展开后标题出现两次）。
+     */
+    fun notificationBigText(snap: QuickControlSnapshot): String =
+        listOf(snap.connectionLine, snap.detailLine)
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+
+    /**
+     * Tile 的无障碍内容描述：紧凑 1×1 磁贴只显示图标时，TalkBack 仍能读出应用 + 当前状态 + 连接状态。
+     * 纯函数，供 [com.motioncontroller.service.QuickControlTileService] 使用。
+     */
+    fun tileContentDescription(snap: QuickControlSnapshot, strings: UiStrings): String =
+        listOf(strings.appName, snap.headline, snap.connectionLine)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+
+    /** Tile 的无障碍状态描述（仅当前状态行，避免与内容描述重复朗读连接行）。 */
+    fun tileStateDescription(snap: QuickControlSnapshot): String = snap.headline
+
+    /**
+     * Tile 渲染签名：只有展示相关字段变化时才调用系统 `updateTile()`（Phase 5.1 Iteration 2）。
+     * 刻意不包含 logs / predictionAgeMs 等与磁贴无关的 UiState 字段。
+     */
+    fun tileRenderKey(snap: QuickControlSnapshot, strings: UiStrings): String =
+        listOf(
+            snap.tileState.name,
+            strings.appName,
+            snap.headline,
+            tileStateDescription(snap),
+            tileContentDescription(snap, strings),
+        ).joinToString("|")
 
     /**
      * Tile 点击决策（纯函数）。

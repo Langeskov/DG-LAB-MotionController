@@ -40,8 +40,13 @@ class QuickControlTileService : TileService() {
     /** 监听期间跟随 UiState 的刷新作用域（onStopListening 结束）。 */
     private var listenScope: CoroutineScope? = null
 
+    /** 上一次真正提交给系统的渲染签名；相同则跳过 updateTile()（Phase 5.1 Iteration 2）。 */
+    private var lastRenderKey: String? = null
+
     override fun onStartListening() {
         super.onStartListening()
+        // 每次进入监听都先让本地下一次 publish 真正提交一次，避免复用旧对象后磁贴未刷新。
+        lastRenderKey = null
         publish(ControllerStateHub.current)
         listenScope?.cancel()
         listenScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
@@ -49,6 +54,12 @@ class QuickControlTileService : TileService() {
                 ControllerStateHub.uiState.collect { publish(it) }
             }
         }
+    }
+
+    override fun onTileAdded() {
+        super.onTileAdded()
+        lastRenderKey = null
+        publish(ControllerStateHub.current)
     }
 
     override fun onStopListening() {
@@ -60,6 +71,7 @@ class QuickControlTileService : TileService() {
     override fun onDestroy() {
         listenScope?.cancel()
         listenScope = null
+        lastRenderKey = null
         super.onDestroy()
     }
 
@@ -80,6 +92,10 @@ class QuickControlTileService : TileService() {
         val tile = qsTile ?: return
         val strings = uiStringsFor(LanguagePreferences.read(this))
         val snap = QuickControlModel.derive(state, strings)
+        // UiState 还包含 logs / predictionAgeMs 等高频字段；只有磁贴展示内容变化时才调用系统 updateTile()。
+        val renderKey = QuickControlModel.tileRenderKey(snap, strings)
+        if (renderKey == lastRenderKey) return
+        lastRenderKey = renderKey
         val newState = when (snap.tileState) {
             QuickTileState.UNAVAILABLE -> Tile.STATE_UNAVAILABLE
             QuickTileState.INACTIVE -> Tile.STATE_INACTIVE
@@ -88,7 +104,12 @@ class QuickControlTileService : TileService() {
         if (tile.state != newState) tile.state = newState
         tile.label = strings.appName
         tile.subtitle = snap.headline
-        runCatching { tile.updateTile() }
+        // 无障碍：紧凑磁贴只显示图标时仍可读出状态；stateDescription 只放当前状态，避免重复朗读。
+        tile.contentDescription = QuickControlModel.tileContentDescription(snap, strings)
+        tile.stateDescription = QuickControlModel.tileStateDescription(snap)
+        runCatching { tile.updateTile() }.onFailure {
+            Log.w(TAG, "updateTile failed: ${it.message}")
+        }
     }
 
     /** 解锁后进入完整 OPERATION（门禁由 MainActivity 负责；未连接仍落回 PRE-FLIGHT）。 */

@@ -27,16 +27,16 @@ class SegmentWindowFeederTest {
 
         // 首次出窗在累计 150 帧，之后每 +50 帧一次
         assertEquals(listOf(150L, 200L, 250L, 300L, 350L, 400L), h.emittedAtTotalFrames)
-        // 前两个窗口只有窗口本身（150/200 行），之后缓冲增长到历史上限 250 行
-        assertEquals(listOf(150, 200, 250, 250, 250, 250), h.windows.map { it.size })
+        // 前两个窗口只有窗口本身（150/200 行）；Phase 6.4 起第 200 帧按历史 160 截断，之后保持 160。
+        assertEquals(listOf(150, 160, 160, 160, 160, 160), h.windows.map { it.size })
 
         assertEquals("无断段时 segmentIndex 不应变化", 0L, h.feeder.segmentIndex)
         assertEquals(150, h.feeder.bufferedFrames)
-        assertEquals("400 帧后真实缓冲应封顶在历史上限", 250, h.feeder.bufferedRawFrames)
+        assertEquals("400 帧后真实缓冲应封顶在历史上限 160", 160, h.feeder.bufferedRawFrames)
 
         val last = h.windows.last()
         assertEquals("窗口末尾 = 最新帧", 400.0, last.last()[0], 0.0)
-        assertEquals("最近 250 帧 = 151..400", 151.0, last.first()[0], 0.0)
+        assertEquals("最近 160 帧 = 241..400", 241.0, last.first()[0], 0.0)
         h.windows.forEachIndexed { idx, window ->
             assertEquals("window $idx 末尾应为最新帧", (idx * 50 + 150).toDouble(), window.last()[0], 0.0)
             for (i in 1 until window.size) {

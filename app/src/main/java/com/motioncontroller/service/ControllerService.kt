@@ -39,6 +39,7 @@ import com.motioncontroller.ui.model.QuickControlSnapshot
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -93,7 +94,8 @@ class ControllerService : Service() {
          * IMPORTANCE_LOW 的通知（实测）；新 ID 绕开「已删除 channel 重建会还原旧 importance」的行为，
          * 以 DEFAULT 重要性换取锁屏可见性，声音/振动在 channel 层关闭（保持静默）。
          */
-        const val CHANNEL_ID = "controller_channel_v2"
+    /** 前台通知渠道（v2：DEFAULT + 静默；旧 v1 在创建时清理）。 */
+    const val CHANNEL_ID = "controller_channel_v2"
         const val NOTIFICATION_ID = 7
 
         /** 通知 PendingIntent 请求码（内容 / 快捷 STOP / 快捷 E-STOP 必须互不相同）。 */
@@ -102,6 +104,12 @@ class ControllerService : Service() {
         private const val REQUEST_QUICK_ESTOP = 2
 
         private const val PREFS = "motion_controller"
+        /**
+         * 安全状态独立 SharedPreferences（Phase 5.1 Iteration 2 / G12）。
+         * 只存急停锁存；通过 `res/xml/backup_rules.xml` 与 `data_extraction_rules.xml` 排除云备份/设备迁移，
+         * 同时普通配置（mapping_json 等）仍可正常备份（不整体关闭 allowBackup）。
+         */
+        private const val SAFETY_PREFS = "motion_controller_safety"
         private const val PREF_BIND_HOST = "bind_host"
         private const val PREF_PORT = "port"
         /** 持久化的 MappingConfig + manualOffset（见 [MappingJson]），替代旧的只写不读的 safety_max。 */
@@ -110,6 +118,7 @@ class ControllerService : Service() {
         /**
          * E-STOP 锁存跨进程持久化：前台服务进程被系统杀掉后重新启动时，必须恢复锁存，
          * 不能因为进程重建就丢失急停安全状态（只能由显式复位流程清除）。
+         * 现写入 [SAFETY_PREFS]；旧版本在 [PREFS] 中的同名 key 会在启动时迁移并删除。
          */
         private const val PREF_ESTOP_LATCHED = "estop_latched"
 
@@ -121,9 +130,10 @@ class ControllerService : Service() {
         private const val STALE_LOG_INTERVAL_MS = 3000L
         /** 通知最小刷新间隔（ms）；文案变化/过渡（arm/estop）不受限。 */
         private const val NOTIFICATION_MIN_INTERVAL_MS = 1000L
+        /** 映射/波形持久化尾沿去抖窗口（ms，Phase 6 Stage 6.2）。 */
+        private const val MAPPING_PERSIST_DEBOUNCE_MS = MappingPersistDebouncer.DEFAULT_DEBOUNCE_MS
         /** 正常映射时 predictionAgeMs 的 UI 刷新间隔（ms）。 */
         private const val AGE_PUBLISH_INTERVAL_MS = 1000L
-        private const val MAX_LOG_LINES = 120
         /** onDestroy 同步收尾的最长等待（ms）。 */
         private const val DESTROY_TIMEOUT_MS = 2500L
         /** START/STOP 命令收敛窗口：命令已受理，UI 显示 STARTING/STOPPING，超时后回落到真实状态。 */
@@ -189,8 +199,32 @@ class ControllerService : Service() {
     /** 保护 mapper（引擎控制循环/推理回调 vs UI 线程的公开方法），保证映射状态不被并发破坏。 */
     private val mapperLock = Any()
 
-    /** 持久化写入串行化（[persistMappingState]）；与 [mapperLock] 无嵌套。 */
+    /** 持久化写入串行化（[persistMappingSnapshot]）；与 [mapperLock] 无嵌套（debouncer.lock → mapperLock 短临界区 → persistLock）。 */
     private val persistLock = Any()
+
+    /**
+     * 映射/波形持久化尾沿去抖器（250ms，单 pending + generation 守卫）。
+     * 滑杆/连续编辑只更新内存与 UiState 并 schedule；真正写盘时在 mapperLock 内取最新完整
+     * [MappingSnapshot]；STOP/E-STOP/引擎停止/onDestroy/滑杆结束通过 [flushMappingPersistence] 立即落盘。
+     */
+    private val mappingPersistDebouncer = MappingPersistDebouncer(
+        debounceMs = MAPPING_PERSIST_DEBOUNCE_MS,
+        timer = object : MappingPersistDebouncer.Timer {
+            override fun schedule(delayMs: Long, onDue: () -> Unit): MappingPersistDebouncer.Cancellable {
+                val job = scope.launch {
+                    delay(delayMs)
+                    onDue()
+                }
+                return MappingPersistDebouncer.Cancellable { job.cancel() }
+            }
+        },
+        snapshot = {
+            synchronized(mapperLock) {
+                MappingSnapshot(mapper.config, mapper.manualOffset, waveEngine.config)
+            }
+        },
+        write = { snapshot -> persistMappingSnapshot(snapshot) },
+    )
 
     /** 引擎启停串行化（IO 线程）。 */
     private val engineMutex = Mutex()
@@ -202,8 +236,15 @@ class ControllerService : Service() {
     @Volatile
     private var activeEngine: Engine? = null
 
-    private val serviceLogs = ArrayDeque<String>()
-    private val logLock = Any()
+    /**
+     * 展示诊断日志的唯一环 + 250ms 批量发布器（Phase 6 Stage 6.1）。
+     * Service 与 V4/中继日志都经此入环；**不再进入 UiState**，避免一条日志触发整页状态更新/重组。
+     */
+    private val logBuffer = ControllerLogBuffer()
+    private var logFlushJob: Job? = null
+
+    /** 诊断 UI 订阅的批量发布日志流（旧→新，≤120 行，最多约 4 次/s 更新）。 */
+    val logs: StateFlow<List<String>> = logBuffer.published
 
     @Volatile
     private var foregroundStarted = false
@@ -249,6 +290,13 @@ class ControllerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // 日志批量发布节拍（独立于 UiState）：密集日志最多约 4 次/s 推给诊断 UI。
+        logFlushJob = scope.launch {
+            while (isActive) {
+                delay(ControllerLogBuffer.DEFAULT_FLUSH_INTERVAL_MS)
+                logBuffer.flushIfDue(SystemClock.elapsedRealtime())
+            }
+        }
         createNotificationChannel()
         engineThread = HandlerThread("svc-engine-looper").apply { start() }
         engineHandler = Handler(engineThread.looper)
@@ -266,7 +314,16 @@ class ControllerService : Service() {
             // Phase 5 锁屏快捷操作（通知按钮 / Quick Settings Tile 共用同一处理路径）。
             ACTION_QUICK_STOP, ACTION_QUICK_ESTOP -> {
                 val handled = handleQuickAction(intent.action ?: "")
-                return if (handled) START_STICKY else START_NOT_STICKY
+                if (!handled) {
+                    // G10：服务/引擎未运行时，该 PendingIntent 可能刚把 Service 创建出来；
+                    // 不进入前台、不拉起引擎，并且必须 stopSelf(startId) 收尾本次实例，
+                    // 否则会遗留一个没有通知、没有引擎的 Service 实例（及其 HandlerThread）。
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                // 引擎在跑但前台尚未建立（异常恢复/仅绑定场景）：快捷操作后保证回到前台通知语境。
+                if (!foregroundStarted) startForegroundSafe()
+                return START_STICKY
             }
             else -> {
                 val host = intent?.getStringExtra(EXTRA_BIND_HOST)
@@ -318,9 +375,16 @@ class ControllerService : Service() {
             }
         }
         foregroundStarted = false
+        // 停止发布任务（不依赖主线程 ticker：onDestroy 的 runBlocking 期间它可能被阻塞）。
+        logFlushJob?.cancel()
+        logFlushJob = null
+        // 取消防抖定时器后同步落盘尚未持久化的最终 MappingSnapshot（不能依赖已取消的 scope）。
+        scope.cancel()
+        flushMappingPersistence()
+        // 停止阶段的中继/V4 日志已经由 logSink 写入环；显式发布最后一批给收尾观察者。
+        logBuffer.flushNow()
         // 服务销毁 = 进程内没有控制器在跑：快捷入口（Tile/通知）不再展示旧状态（Phase 5）
         ControllerStateHub.reset()
-        scope.cancel()
         runCatching { engineHandler.removeCallbacksAndMessages(null) }
         runCatching { engineThread.quitSafely() }
         super.onDestroy()
@@ -341,6 +405,8 @@ class ControllerService : Service() {
             log("engine already started")
             return
         }
+        // restoreMappingState 会从 prefs 读回配置；必须先落盘 pending，否则刚拖动但未满 250ms 的新值会被旧值覆盖。
+        flushMappingPersistence()
         // 引擎重启时也从持久化恢复（进程未重启、但用户可能刚在 UI 改过配置）
         restoreMappingState()
         val spec = EngineSpec(generationCounter.incrementAndGet(), bindHost, port)
@@ -358,10 +424,13 @@ class ControllerService : Service() {
      */
     fun stopEngine() {
         if (destroyed) return
+        // 即使引擎已停止/启动失败重试路径也要先 flush 配置（早退分支不能丢 pending 值）。
         if (desiredEngine == null && activeEngine == null) {
+            flushMappingPersistence()
             log("engine already stopped")
             return
         }
+        flushMappingPersistence()
         generationCounter.incrementAndGet()
         desiredEngine = null
         _uiState.update { it.copy(engineLoading = true) }
@@ -410,7 +479,11 @@ class ControllerService : Service() {
     }
 
     fun disarm() {
-        if (rejectDuplicateCommand("disarm")) return
+        if (rejectDuplicateCommand("disarm")) {
+            // 重复命令不重新下发停止，但也不能让 pending 配置丢失。
+            flushMappingPersistence()
+            return
+        }
         synchronized(mapperLock) { mapper.reset(); waveEngine.endSession() }
         val link = activeEngine?.link
         runCatching {
@@ -439,11 +512,17 @@ class ControllerService : Service() {
         scheduleTransitionEnd(ControlTransition.STOPPING)
         log("DISARMED")
         refreshNotification(force = true)
+        // 安全停止路径优先执行（上面已归零/清任务/锁存/通知）；随后再 flush 未持久化配置。
+        flushMappingPersistence()
     }
 
     /** 急停：立即归零 + 清任务 + 锁存；需显式 [requestEmergencyReset] 才能恢复。 */
     fun emergencyStop() {
-        if (rejectDuplicateCommand("estop")) return
+        if (rejectDuplicateCommand("estop")) {
+            // 重复急停不重发命令，但把此前 pending 配置落盘；安全性不受影响。
+            flushMappingPersistence()
+            return
+        }
         // 新的急停请求会让任何进行中的复位流程作废（令牌递增）
         synchronized(estopResetLock) { estopResetToken++ }
         synchronized(mapperLock) { mapper.reset(); waveEngine.endSession() }
@@ -474,6 +553,8 @@ class ControllerService : Service() {
         }
         log("EMERGENCY STOP（latch persisted; output zero + clear; device confirmation unavailable）")
         refreshNotification(force = true)
+        // 急停安全动作（归零/clear/锁存/通知）全部完成后再同步 flush；不得把持久化放到安全命令之前。
+        flushMappingPersistence()
     }
 
     /**
@@ -808,9 +889,13 @@ class ControllerService : Service() {
 
     fun setManualOffset(value: Float) {
         if (rejectWhenEstopLatched("manual offset")) return
-        synchronized(mapperLock) { mapper.setManualOffset(value) }
-        persistMappingState()
-        _uiState.update { it.copy(manualOffset = synchronized(mapperLock) { mapper.manualOffset }) }
+        // 内存立即生效；UiState 立即更新；JSON/磁盘推迟到 250ms 尾沿（或手势结束/STOP/E-STOP 强制 flush）。
+        val applied = synchronized(mapperLock) {
+            mapper.setManualOffset(value)
+            mapper.manualOffset
+        }
+        _uiState.update { it.copy(manualOffset = applied) }
+        scheduleMappingPersist()
     }
 
     fun updateMappingConfig(config: MappingConfig) {
@@ -819,9 +904,9 @@ class ControllerService : Service() {
             mapper.updateConfig(config)
             mapper.config to mapper.manualOffset
         }
-        persistMappingState()
         _uiState.update { it.copy(mapping = cfg, manualOffset = offset) }
         log("mapping updated: max=${cfg.safetyMax} base=${cfg.classBase}")
+        scheduleMappingPersist()
     }
 
     /**
@@ -834,13 +919,19 @@ class ControllerService : Service() {
     fun setWaveConfig(config: WaveConfig) {
         if (rejectWhenEstopLatched("wave config")) return
         val safe = config.sanitized()
-        synchronized(mapperLock) { waveEngine.setConfig(safe) }
-        persistMappingState()
-        _uiState.update { it.copy(wave = safe) }
+        // 配置设置与 UiState.wave 发布放在同一 mapperLock 临界区，和 controlLoop 到期自动关闭线性化，
+        // 避免到期线程/用户设置在锁外互相以旧值覆盖 UI（Stage 6.2 并发修复）。
+        val effective = synchronized(mapperLock) {
+            waveEngine.setConfig(safe)
+            val applied = waveEngine.config
+            _uiState.update { it.copy(wave = applied) }
+            applied
+        }
         log(
-            "wave updated: enabled=${safe.enabled} shape=${safe.shape.id} " +
-                "f=${safe.frequencyHz}Hz depth=${safe.depthPercent}% duration=${safe.durationSec}s",
+            "wave updated: enabled=${effective.enabled} shape=${effective.shape.id} " +
+                "f=${effective.frequencyHz}Hz depth=${effective.depthPercent}% duration=${effective.durationSec}s",
         )
+        scheduleMappingPersist()
     }
 
     /**
@@ -947,6 +1038,9 @@ class ControllerService : Service() {
                         )
                     }
                     publishEngineLoading(false)
+                    // publishStoppedState 先于 engineError 写入，需在错误落定后再刷新一次，
+                    // 否则锁屏通知会停留在旧的“服务未运行”而不是真实的 FAULT。
+                    refreshNotification(force = true)
                     continue
                 }
 
@@ -971,7 +1065,8 @@ class ControllerService : Service() {
         val engine = Engine(spec)
         try {
             withContext(Dispatchers.IO) {
-                val newLink = V4Link()
+                // Phase 6：协议/中继日志逐行直写 Service 唯一展示环（不再复制 200 行快照/收集 flow）。
+                val newLink = V4Link(logSink = logBuffer::append)
                 engine.link = newLink
                 // 复用上次的 targetId，保证 DG-LAB APP 里手输的地址跨重启/切绑定地址都不变
                 newLink.start(spec.bindHost, spec.port, prefs().getString(PREF_TARGET_ID, null))
@@ -998,16 +1093,15 @@ class ControllerService : Service() {
         }
     }
 
-    /** 在引擎自己的作用域里启动 3 个 collector + 控制循环；全部随 [Engine.job] 一起取消。 */
+    /** 在引擎自己的作用域里启动 2 个 collector + 控制循环；全部随 [Engine.job] 一起取消。 */
     private fun launchEngineJobs(engine: Engine) {
         val link = engine.link ?: return
         val pipeline = engine.pipeline ?: return
         engine.scope.launch {
             link.state.collect { st -> if (isActiveEngine(engine)) onLinkState(engine, st) }
         }
-        engine.scope.launch {
-            link.logLines.collect { lines -> if (isActiveEngine(engine)) pushExternalLogs(lines) }
-        }
+        // 日志不再经 flow 收集：V4Link(logSink = logBuffer::append) 已在产生时逐行写入唯一日志环，
+        // 因而 engine.job 取消后停止阶段的协议/中继日志也不会丢失。
         engine.scope.launch {
             pipeline.status.collect { st ->
                 if (isActiveEngine(engine)) _uiState.update { it.copy(pipeline = st) }
@@ -1102,7 +1196,6 @@ class ControllerService : Service() {
             estopResetCompletedAtMs = previous.estopResetCompletedAtMs,
             estopDeviceStopUnverified = previous.estopDeviceStopUnverified,
             engineError = previous.engineError,
-            logs = snapshotLogs(),
         )
         lastPredictionAtElapsedMs = 0L
         lastStaleLogAtMs = 0L
@@ -1158,8 +1251,10 @@ class ControllerService : Service() {
         if (wasPaused) {
             lastAgePublishAtMs = 0L
             log("watchdog: prediction resumed（已清 paused，正常 2 窗口映射，不自动 re-arm）")
-            refreshNotification(force = true)
         }
+        // STANDBY 下类别/暂停标记变化不会触发控制循环写状态；
+        // 每秒一次的非强制刷新按签名去重，保证通知第三行不长期停留在旧类别（仍是节流，不是强制发）。
+        refreshNotification(force = wasPaused)
     }
 
     private fun onLinkState(engine: Engine, linkState: DglabState) {
@@ -1306,7 +1401,6 @@ class ControllerService : Service() {
             // 包络只向下调制、不放大；上限不可破（base 已过 safetyMax/slew，链路层 MAX_STEP 再限速），
             // 见 mapping/Waveform.kt。
             var waveExpired = false
-            var waveCfgAfter = WaveConfig.Default
             var waveRemaining = 0
             val (base, waveTick) = synchronized(mapperLock) {
                 val mapped = mapper.step(dt)
@@ -1316,17 +1410,18 @@ class ControllerService : Service() {
                     // 用户并发 setWaveConfig 不会被这次自动关闭覆盖（审计 S2）。
                     waveEngine.setConfig(waveEngine.config.copy(enabled = false))
                     waveExpired = true
+                    // UiState.wave 的发布也放进同一临界区，避免锁外回写旧 UiState 覆盖并发的新用户配置。
+                    _uiState.update {
+                        it.copy(wave = waveEngine.config, waveActive = false, waveGain = 1f, waveRemainingSec = 0)
+                    }
                 }
-                waveCfgAfter = waveEngine.config
                 waveRemaining = waveEngine.remainingSec(now)
                 mapped to tick
             }
             if (waveExpired) {
-                persistMappingState()
-                _uiState.update {
-                    it.copy(wave = waveCfgAfter, waveActive = false, waveGain = 1f, waveRemainingSec = 0)
-                }
                 log("wave: duration reached → auto disabled")
+                // 不再绕过去抖直接写盘；写时刻 snapshot 会读到最新完整配置（含到期 disabled 与并发新配置）。
+                scheduleMappingPersist()
             }
             val intensity = waveTick.output
             runCatching {
@@ -1374,30 +1469,21 @@ class ControllerService : Service() {
 
     // ───────────────────────── 日志 / 持久化 / 工具 ─────────────────────────
 
-    private fun pushExternalLogs(lines: List<String>) {
-        if (lines.isEmpty()) return
-        // 保持原有展示行为：服务日志 + relay 协议日志（累计列表），最多保留 MAX_LOG_LINES 条
-        val merged = synchronized(logLock) {
-            val combined = (serviceLogs.toList() + lines).takeLast(MAX_LOG_LINES)
-            serviceLogs.clear()
-            serviceLogs.addAll(combined)
-            combined
-        }
-        _uiState.update { it.copy(logs = merged) }
-    }
+    /**
+     * 当前最新日志快照（含尚未到 250ms 批量窗口的最近行）；供复制日志/导出诊断按需同步读取。
+     * 不触发 UiState，也不改变批量发布节拍。
+     */
+    fun currentLogs(): List<String> = logBuffer.snapshot()
 
+    /**
+     * 服务/控制日志：只进 logcat + 唯一展示环（O(1) 追加，不复制列表、不更新 UiState）。
+     * 协议/中继日志通过 V4Link(logSink = logBuffer::append) 直接写入同一个环，按真实发生顺序交错。
+     */
     private fun log(message: String) {
         val line = "${System.currentTimeMillis() % 100000} $message"
         Log.i(TAG, message)
-        val merged = synchronized(logLock) {
-            serviceLogs.addLast(line)
-            while (serviceLogs.size > MAX_LOG_LINES) serviceLogs.removeFirst()
-            serviceLogs.toList()
-        }
-        _uiState.update { it.copy(logs = merged) }
+        logBuffer.append(line)
     }
-
-    private fun snapshotLogs(): List<String> = synchronized(logLock) { serviceLogs.toList() }
 
     private fun restoreMappingState() {
         val snapshot = MappingJson.decode(prefs().getString(PREF_MAPPING_JSON, null))
@@ -1421,12 +1507,15 @@ class ControllerService : Service() {
     }
 
     /**
-     * 急停锁存持久化：进程被杀/重启后必须恢复锁存，不能因重建而“自动复位”。
+     * 急停锁存持久化（独立安全 prefs，不参与云备份/设备迁移）：
+     * 进程被杀/重启后必须恢复锁存，不能因重建而“自动复位”。
      * 写入失败只记录日志（不能因为持久化失败就放行控制）。
      */
     private fun persistEstopLatch(latched: Boolean) {
         runCatching {
-            prefs().edit().putBoolean(PREF_ESTOP_LATCHED, latched).apply()
+            safetyPrefs().edit().putBoolean(PREF_ESTOP_LATCHED, latched).apply()
+            // 清理旧版本留在普通配置 prefs 的锁存 key：普通偏好会进入系统备份。
+            prefs().edit().remove(PREF_ESTOP_LATCHED).apply()
         }.onFailure { e ->
             log("! estop latch persist failed: ${e.message ?: e.javaClass.simpleName}")
         }
@@ -1434,7 +1523,20 @@ class ControllerService : Service() {
 
     /** 服务进程创建时恢复急停锁存；后续引擎启动会再次把控制器置回锁存态。 */
     private fun restoreEstopLatch() {
-        val latched = runCatching { prefs().getBoolean(PREF_ESTOP_LATCHED, false) }.getOrDefault(false)
+        val latched = runCatching {
+            val safety = safetyPrefs()
+            if (safety.contains(PREF_ESTOP_LATCHED)) {
+                safety.getBoolean(PREF_ESTOP_LATCHED, false)
+            } else {
+                // 升级迁移：旧版本把锁存放在普通 prefs；迁移到独立安全 prefs 并删除旧 key。
+                val legacyPrefs = prefs()
+                val legacy = legacyPrefs.getBoolean(PREF_ESTOP_LATCHED, false)
+                if (legacyPrefs.contains(PREF_ESTOP_LATCHED)) {
+                    persistEstopLatch(legacy)
+                }
+                legacy
+            }
+        }.getOrDefault(false)
         if (!latched) return
         _uiState.update {
             it.copy(
@@ -1445,17 +1547,34 @@ class ControllerService : Service() {
                 estopResetFailure = null,
             )
         }
-        log("E-STOP latch restored from prefs：需显式复位流程才能恢复控制（不自动启动）")
+        log("E-STOP latch restored from safety prefs：需显式复位流程才能恢复控制（不自动启动）")
     }
 
     /**
-     * 映射/波形持久化的**唯一入口**（审计 S6）：总是从 mapper/waveEngine 读最新快照再写，
-     * 配置变更与"到期自动关闭"并发时不会整份 JSON 读-改-写互覆；写入单锁串行，失败打日志不吞。
+     * 映射/波形持久化：标记内存状态已变更，重置 250ms 尾沿窗口（Stage 6.2）。
+     * 实际写盘时由 [MappingPersistDebouncer] 在锁内取最新完整 [MappingSnapshot]；
+     * 不缓存 onChanged 时的旧快照，因此不会覆盖并发变化的其他字段。
      */
-    private fun persistMappingState() {
-        val snapshot = synchronized(mapperLock) {
-            MappingSnapshot(mapper.config, mapper.manualOffset, waveEngine.config)
-        }
+    private fun scheduleMappingPersist() {
+        mappingPersistDebouncer.onChanged()
+    }
+
+    /**
+     * 强制立即落盘待保存的最新映射/波形配置（滑杆结束、STOP、E-STOP、引擎停止/重启、onDestroy）。
+     * 同步、best-effort（不向调用方抛异常）；无 pending 时为 no-op，不重复编码/写盘。
+     * **不得在急停安全命令之前调用**，也不得在持有 mapperLock 时调用。
+     */
+    fun flushMappingPersistence(): Boolean {
+        return runCatching {
+            mappingPersistDebouncer.flush()
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 实际写入一个完整 [MappingSnapshot]（由去抖器锁内调用；编码 + SharedPreferences.apply 单锁串行）。
+     * 失败只记录日志、不抛出；JSON schema / 校验回退仍由 [MappingJson] 保持不变。
+     */
+    private fun persistMappingSnapshot(snapshot: MappingSnapshot) {
         synchronized(persistLock) {
             runCatching {
                 prefs().edit()
@@ -1475,7 +1594,18 @@ class ControllerService : Service() {
 
     private fun prefs() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** 独立安全状态 prefs（备份规则中排除；仅急停锁存使用）。 */
+    private fun safetyPrefs() = getSharedPreferences(SAFETY_PREFS, Context.MODE_PRIVATE)
+
     // ───────────────────────── 通知（节流） ─────────────────────────
+
+    /**
+     * 界面语言切换后由 MainActivity 调用：立即按新语言重发当前前台通知（force），
+     * 不改变任何控制/安全状态。Tile 监听刷新由 [refreshNotification] 内的 requestListening 顺带触发。
+     */
+    fun refreshQuickControlForLanguage() {
+        refreshNotification(force = true)
+    }
 
     private fun startForegroundSafe() {
         val strings = quickStrings()
@@ -1508,7 +1638,12 @@ class ControllerService : Service() {
         val now = SystemClock.elapsedRealtime()
         if (!force) {
             if (signature == lastNotificationText) return
-            if (now - lastNotificationAtMs < NOTIFICATION_MIN_INTERVAL_MS) {
+            val remaining = NotificationRefreshPolicy.remainingThrottleMs(
+                now,
+                lastNotificationAtMs,
+                NOTIFICATION_MIN_INTERVAL_MS,
+            )
+            if (remaining > 0L) {
                 // 节流窗口内被跳过 → 挂一个补发，否则状态在此稳定后通知会永久停留旧文案
                 // （真实案例：握手 → APP 接入 → 设备快照在 ~100ms 内连续变更，只有第一条能发出）。
                 scheduleTrailingNotificationRefresh()
@@ -1523,7 +1658,8 @@ class ControllerService : Service() {
         }.onFailure { e ->
             log("! notification refresh failed: ${e.message ?: e.javaClass.simpleName}")
         }
-        log("notification posted: $signature")
+        // 高频非诊断回声：仅 logcat，不进入 120 行诊断环，也不触发日志 flow/任何状态发布。
+        Log.i(TAG, "notification posted: $signature")
         // 让 Quick Settings Tile 在状态变化后及时刷新（磁贴未被用户添加时无实际效果）
         QuickControlTileService.requestListening(this)
     }
@@ -1532,8 +1668,14 @@ class ControllerService : Service() {
     private fun scheduleTrailingNotificationRefresh() {
         if (trailingNotificationRefreshPending) return
         trailingNotificationRefreshPending = true
+        // 只等剩余窗口，而不是固定再等满 1s（否则窗口末尾的变化最坏要 ~2s 才可见）。
+        val delayMs = NotificationRefreshPolicy.remainingThrottleMs(
+            SystemClock.elapsedRealtime(),
+            lastNotificationAtMs,
+            NOTIFICATION_MIN_INTERVAL_MS,
+        ).coerceAtLeast(1L)
         scope.launch {
-            delay(NOTIFICATION_MIN_INTERVAL_MS)
+            delay(delayMs)
             trailingNotificationRefreshPending = false
             refreshNotification()
         }
@@ -1571,7 +1713,7 @@ class ControllerService : Service() {
             Intent(this, ControllerService::class.java).setAction(ACTION_QUICK_ESTOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val bigText = listOf(snap.headline, snap.connectionLine, snap.detailLine).joinToString("\n")
+        val bigText = QuickControlModel.notificationBigText(snap)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(snap.headline)
             .setContentText(snap.connectionLine)
@@ -1581,6 +1723,8 @@ class ControllerService : Service() {
             .setOngoing(true)
             // 不用 setSilent(true)：FLAG_SILENT 会让 Android 17 锁屏隐藏该通知（实测）；
             // 静默由 channel 层保证（无声音/振动 + onlyAlertOnce），锁屏可见性优先。
+            // 注意：HyperOS 4 实机上，新渠道的系统「锁屏通知」默认可能为「完全不显示通知」，
+            // 需要用户在系统通知设置中手动允许（OEM 行为，无法由 Builder/渠道参数可靠绕过）。
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

@@ -27,6 +27,7 @@ import com.motioncontroller.ui.i18n.fmt
 import com.motioncontroller.ui.i18n.rememberUiStrings
 import com.motioncontroller.ui.model.ControlModel
 import com.motioncontroller.ui.model.DiagnosticsText
+import com.motioncontroller.ui.model.LockScreenReadiness
 import com.motioncontroller.ui.model.formatAgeMs
 import com.motioncontroller.ui.theme.McColors
 import com.motioncontroller.ui.theme.McType
@@ -36,7 +37,8 @@ private fun isErrorLine(line: String): Boolean =
     line.contains("!") || line.contains("fail", ignoreCase = true) || line.contains("错误")
 
 /**
- * SYSTEM DIAGNOSTICS：界面语言、报告导出、控制状态、急停传递阶段、连接诊断、性能指标、错误行、最近事件。
+ * SYSTEM DIAGNOSTICS：界面语言、锁屏快捷控制可达性（权限/通知渠道/磁贴，Phase 5.1 Iteration 3）、
+ * 报告导出、控制状态、急停传递阶段、连接诊断、性能指标、错误行、最近事件。
  *
  * 关键语义：急停只证明“控制器已发出 + APP 已回 resp”，设备端（BLE）确认本实现没有通道，
  * 必须明确显示 UNVERIFIED，不能声称设备已确认。
@@ -44,9 +46,15 @@ private fun isErrorLine(line: String): Boolean =
 @Composable
 internal fun EngineeringDiagnosticsTab(
     state: UiState,
+    logs: List<String>,
     appVersion: String,
     languageMode: LanguageMode,
+    lockScreenReadiness: LockScreenReadiness,
     onLanguageModeChange: (LanguageMode) -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onOpenAppNotificationSettings: () -> Unit,
+    onOpenChannelSettings: () -> Unit,
+    onAddQuickTile: () -> Unit,
     onCopyLogs: () -> Unit,
     onExportDiagnostics: () -> Unit,
 ) {
@@ -54,11 +62,12 @@ internal fun EngineeringDiagnosticsTab(
     val link = state.link
     val pipeline = state.pipeline
     val control = ControlModel.derive(state, strings)
-    val reportLines = remember(state, appVersion) {
-        DiagnosticsText.build(state, appVersion).lineSequence().count()
+    val reportLines = remember(state, appVersion, logs) {
+        DiagnosticsText.build(state, appVersion, logs).lineSequence().count()
     }
-    val recentEvents = state.logs.takeLast(40).reversed()
-    val errorEvents = remember(state.logs) { state.logs.filter(::isErrorLine) }
+    // 日志来自独立的 250ms 批量发布流（Service.logs → MainActivity.uiLogs），不随 UiState 高频更新。
+    val recentEvents = logs.takeLast(40).reversed()
+    val errorEvents = remember(logs) { logs.filter(::isErrorLine) }
 
     EngineeringTabScaffold {
         EngineeringPanel(title = strings.languagePanelTitle, accent = McColors.SteelBlue) {
@@ -92,9 +101,17 @@ internal fun EngineeringDiagnosticsTab(
             )
         }
 
+        LockScreenQuickControlPanel(
+            readiness = lockScreenReadiness,
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onOpenAppNotificationSettings = onOpenAppNotificationSettings,
+            onOpenChannelSettings = onOpenChannelSettings,
+            onAddTile = onAddQuickTile,
+        )
+
         EngineeringPanel(title = strings.reportExport, accent = McColors.BlueAccent) {
             KeyValueRow(strings.appVersionLabel, appVersion)
-            KeyValueRow(strings.logBuffer, fmt(strings.linesCount, state.logs.size))
+            KeyValueRow(strings.logBuffer, fmt(strings.linesCount, logs.size))
             KeyValueRow(
                 label = strings.reportSize,
                 value = fmt(strings.reportReady, reportLines),
@@ -305,7 +322,7 @@ internal fun EngineeringDiagnosticsTab(
             )
         }
 
-        EngineeringPanel(title = fmt(strings.recentEventsTitle, recentEvents.size, state.logs.size)) {
+        EngineeringPanel(title = fmt(strings.recentEventsTitle, recentEvents.size, logs.size)) {
             if (recentEvents.isEmpty()) {
                 EmptyHint(strings.noEvents)
             } else {

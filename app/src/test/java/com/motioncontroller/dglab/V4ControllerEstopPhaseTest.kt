@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
 /**
@@ -112,7 +113,8 @@ class V4ControllerEstopPhaseTest {
 
     @Test
     fun estopWithoutLinkStillLatchesButCannotQueueFrames() {
-        val ctl = V4Controller(tickMs = 20, opIntervalMs = 1_000).also { controller = it }
+        val logs = CopyOnWriteArrayList<String>()
+        val ctl = V4Controller(tickMs = 20, opIntervalMs = 1_000, logSink = logs::add).also { controller = it }
         ctl.start("127.0.0.1", 0)
         awaitState(ctl) { it.relayRunning }
 
@@ -123,8 +125,8 @@ class V4ControllerEstopPhaseTest {
         assertFalse("没有 APP/设备时不可能入队归零帧", state.estopFramesQueued)
         assertFalse(state.estopAppAcked)
         assertTrue(
-            "必须记录无法下发的风险: ${ctl.logLines.value.takeLast(5)}",
-            ctl.logLines.value.any { "无法下发归零" in it || "没有可下发" in it },
+            "必须记录无法下发的风险: ${logs.takeLast(5)}",
+            logs.any { "无法下发归零" in it || "没有可下发" in it },
         )
     }
 

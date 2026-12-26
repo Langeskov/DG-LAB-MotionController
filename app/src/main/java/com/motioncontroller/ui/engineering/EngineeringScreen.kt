@@ -19,6 +19,7 @@ import com.motioncontroller.ui.components.ScreenHeader
 import com.motioncontroller.ui.components.SegmentedSelector
 import com.motioncontroller.ui.i18n.LanguageMode
 import com.motioncontroller.ui.i18n.rememberUiStrings
+import com.motioncontroller.ui.model.LockScreenReadiness
 import com.motioncontroller.ui.theme.McColors
 
 /**
@@ -35,14 +36,22 @@ import com.motioncontroller.ui.theme.McColors
 @Composable
 fun EngineeringScreen(
     state: UiState,
+    logs: List<String>,
     appVersion: String,
     languageMode: LanguageMode,
+    lockScreenReadiness: LockScreenReadiness,
     onLanguageModeChange: (LanguageMode) -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onOpenAppNotificationSettings: () -> Unit,
+    onOpenChannelSettings: () -> Unit,
+    onAddQuickTile: () -> Unit,
     onBack: () -> Unit,
     onCopyAddress: () -> Unit,
     onRestartRelay: (host: String, port: Int) -> Unit,
     onApplyMapping: (MappingConfig) -> Unit,
     onManualOffset: (Float) -> Unit,
+    /** 连续/离散映射编辑结束 → 立即 flush 去抖中的最新配置。 */
+    onMappingEditFinished: () -> Unit = {},
     onCopyLogs: () -> Unit,
     onExportDiagnostics: () -> Unit,
 ) {
@@ -88,13 +97,20 @@ fun EngineeringScreen(
                     state = state,
                     onApplyMapping = onApplyMapping,
                     onManualOffset = onManualOffset,
+                    onMappingEditFinished = onMappingEditFinished,
                 )
 
                 else -> EngineeringDiagnosticsTab(
                     state = state,
+                    logs = logs,
                     appVersion = appVersion,
                     languageMode = languageMode,
+                    lockScreenReadiness = lockScreenReadiness,
                     onLanguageModeChange = onLanguageModeChange,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    onOpenAppNotificationSettings = onOpenAppNotificationSettings,
+                    onOpenChannelSettings = onOpenChannelSettings,
+                    onAddQuickTile = onAddQuickTile,
                     onCopyLogs = onCopyLogs,
                     onExportDiagnostics = onExportDiagnostics,
                 )

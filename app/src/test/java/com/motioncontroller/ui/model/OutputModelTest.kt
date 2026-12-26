@@ -14,7 +14,7 @@ import org.junit.Test
 class OutputModelTest {
 
     private val mapping = MappingConfig(
-        classBase = listOf(0f, 10f, 20f, 30f, 40f),
+        classBase = listOf(0f, 10f, 20f),
         manualLimit = 40f,
         safetyMax = 60,
     )
@@ -62,17 +62,17 @@ class OutputModelTest {
             armed = true,
             mapping = mapping,
             manualOffset = 40f,
-            stableClass = MotionClass.CAR.ordinal,
-            effectiveClass = MotionClass.TRAIN.ordinal,
-            manualClass = MotionClass.TRAIN.ordinal,
+            stableClass = MotionClass.WALKING.ordinal,
+            effectiveClass = MotionClass.CYCLING.ordinal,
+            manualClass = MotionClass.CYCLING.ordinal,
             targetIntensity = 60,
             link = linked(intensityA = null),
         )
         val out = OutputModel.derive(state)
         assertEquals(MappingSource.MANUAL, out.source)
-        assertEquals("TRAIN", out.classCode)
-        assertEquals(40, out.baseIntensity)
-        assertEquals(80, out.computedTarget)
+        assertEquals("CYCLING", out.classCode)
+        assertEquals(20, out.baseIntensity)
+        assertEquals(60, out.computedTarget)
         assertEquals(60, out.clampedTarget) // safetyMax 钳制
         assertNull(out.appReportedA)
         assertTrue(out.outputActive)
@@ -83,7 +83,7 @@ class OutputModelTest {
         val state = UiState(
             serviceRunning = true,
             armed = true,
-            mapping = mapping.copy(classBase = listOf(0f, 10f, 20f, 30f, 40f)),
+            mapping = mapping.copy(classBase = listOf(0f, 10f, 20f)),
             manualOffset = -15f,
             stableClass = MotionClass.WALKING.ordinal,
             effectiveClass = MotionClass.WALKING.ordinal,

@@ -6,15 +6,15 @@ import kotlinx.coroutines.flow.StateFlow
  * 运动类别。
  *
  * 顺序必须与训练侧 LABEL_MAP 完全一致（Motion-ml/dataset/session_dataset.py）：
- * 0=STATIONARY, 1=WALKING, 2=CYCLING, 3=CAR, 4=TRAIN。
+ * 0=STATIONARY（人静止：手机静止 / 汽车 / 火车/地铁，载具可以正在行驶）,
+ * 1=WALKING, 2=CYCLING。
+ * 训练侧 3-class 方案把原始 CAR/TRAIN 帧标签合并为 0；ONNX 只输出这 3 类。
  * 不要重排、不要在中间插入新值。
  */
 enum class MotionClass {
     STATIONARY,
     WALKING,
     CYCLING,
-    CAR,
-    TRAIN,
     ;
 
     companion object {
@@ -22,7 +22,7 @@ enum class MotionClass {
     }
 }
 
-/** 一次窗口推理结果（probs 为 softmax 后的 5 类概率，顺序同 [MotionClass]） */
+/** 一次窗口推理结果（probs 为 softmax 后的 3 类概率，顺序同 [MotionClass]） */
 data class MotionPrediction(
     val probs: FloatArray,
     val classIndex: Int,
@@ -102,7 +102,4 @@ interface MotionPipelineApi {
     fun start(onResult: (MotionPrediction) -> Unit)
 
     fun stop()
-
-    /** 清空窗口/重采样缓冲（例如急停后恢复时） */
-    fun reset()
 }

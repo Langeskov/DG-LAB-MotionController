@@ -1,0 +1,8 @@
+# Phase 7: keep manifest component constructors explicit (AAPT2 normally generates these too).
+-keep class com.motioncontroller.MainActivity { <init>(); }
+-keep class com.motioncontroller.service.ControllerService { <init>(); }
+-keep class com.motioncontroller.service.QuickControlTileService { <init>(); }
+
+# Keep enum member names for app enums: LanguageMode.name is persisted in SharedPreferences,
+# and several enum names are surfaced in diagnostics/logs. Low cost, avoids obfuscation surprises.
+-keepclassmembers enum com.motioncontroller.** { *; }

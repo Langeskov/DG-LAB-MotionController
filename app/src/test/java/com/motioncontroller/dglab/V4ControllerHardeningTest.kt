@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
 /**
@@ -30,10 +31,12 @@ class V4ControllerHardeningTest {
 
     @Test
     fun pendingRequestsExpireOnTickAndAreLogged() {
+        val logs = CopyOnWriteArrayList<String>()
         val ctl = V4Controller(
             tickMs = 25,
             opIntervalMs = 1_000,
             pendingTtlMs = 200,
+            logSink = logs::add,
         ).also { controller = it }
         ctl.start("127.0.0.1", 0)
         val started = awaitState(ctl) { it.relayRunning && it.targetId.isNotBlank() }
@@ -49,8 +52,8 @@ class V4ControllerHardeningTest {
             awaitCondition("pending 应登记 devices.get") { ctl.pendingRequestCount() == 1 }
             awaitCondition("pending TTL 到期后应清空", timeoutMs = 3_000) { ctl.pendingRequestCount() == 0 }
             assertTrue(
-                "未响应请求必须打日志: ${ctl.logLines.value.takeLast(5)}",
-                ctl.logLines.value.any { "未响应" in it && "devices.get" in it },
+                "未响应请求必须打日志: ${logs.takeLast(5)}",
+                logs.any { "未响应" in it && "devices.get" in it },
             )
         } finally {
             app.closeQuietly()
@@ -60,11 +63,13 @@ class V4ControllerHardeningTest {
     @Test
     fun deviceOpsAreDroppedWhenWriterBacklogForced() {
         // dropThreshold=0 强制所有周期性 device.op 走丢弃路径，验证积压保护不会阻塞 ticker
+        val logs = CopyOnWriteArrayList<String>()
         val ctl = V4Controller(
             tickMs = 20,
             opIntervalMs = 20,
             writerCapacity = 1,
             writerDropThreshold = 0,
+            logSink = logs::add,
         ).also { controller = it }
         ctl.start("127.0.0.1", 0)
         val started = awaitState(ctl) { it.relayRunning && it.targetId.isNotBlank() }
@@ -86,8 +91,8 @@ class V4ControllerHardeningTest {
                 .filter { it.str("m") == "device.op" }
             assertTrue("积压保护下 device.op 不应真的发出: ${ops.map { it.str("reqId") }}", ops.isEmpty())
             assertTrue(
-                "丢弃必须计数并打日志: ${ctl.logLines.value.takeLast(6)}",
-                ctl.logLines.value.any { "丢弃" in it },
+                "丢弃必须计数并打日志: ${logs.takeLast(6)}",
+                logs.any { "丢弃" in it },
             )
         } finally {
             app.closeQuietly()

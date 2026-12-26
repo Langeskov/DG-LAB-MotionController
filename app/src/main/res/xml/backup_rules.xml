@@ -1,13 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup (Android 11 及以下) / fullBackupContent。
+  Phase 5.1 Iteration 2 (G12): 急停锁存是设备本地安全状态，不能随云备份恢复到另一台设备或旧时间点；
+  只排除独立的安全 prefs，不整体关闭 allowBackup，普通配置（mapping_json 等）仍照常备份。
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="sharedpref" path="motion_controller_safety.xml" />
 </full-backup-content>

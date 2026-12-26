@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 人工接管（MANUAL OVERRIDE）的领域层行为：
- *  - 只改变「选择哪个 classBase」，映射公式/安全钳制/slew 完全不变；
+ * 人工接管（MANUAL OVERRIDE）的领域层行为（3 类模型）：
+ *  - 只改变「选择哪个 classBase」——默认 STATIONARY(含 CAR/TRAIN)=0 / WALKING=10 / CYCLING=20；
  *  - 模型继续推理但不覆盖人工选择；
  *  - 安全机制结束会话（reset）后人工选择不延续。
  */
@@ -35,7 +35,7 @@ class MotionIntensityMapperOverrideTest {
 
     private fun mapper() = MotionIntensityMapper(
         MappingConfig(
-            classBase = listOf(0f, 10f, 20f, 30f, 40f),
+            classBase = listOf(0f, 10f, 20f),
             manualLimit = 40f,
             safetyMax = 60,
             switchWindows = 1,
@@ -47,22 +47,22 @@ class MotionIntensityMapperOverrideTest {
     @Test
     fun `人工接管覆盖模型类别但模型仍在推理`() {
         val m = mapper()
-        m.onPrediction(pred(MotionClass.CAR.ordinal))
-        assertEquals(MotionClass.CAR.ordinal, m.modelStableClassIndex)
-        assertEquals(MotionClass.CAR.ordinal, m.effectiveClassIndex)
-        assertEquals(30f, m.targetRaw, 1e-3f)
+        m.onPrediction(pred(MotionClass.CYCLING.ordinal))
+        assertEquals(MotionClass.CYCLING.ordinal, m.modelStableClassIndex)
+        assertEquals(MotionClass.CYCLING.ordinal, m.effectiveClassIndex)
+        assertEquals(20f, m.targetRaw, 1e-3f)
 
         assertTrue(m.setManualClass(MotionClass.WALKING.ordinal))
-        assertEquals(MotionClass.CAR.ordinal, m.modelStableClassIndex) // 模型结果保留
+        assertEquals(MotionClass.CYCLING.ordinal, m.modelStableClassIndex) // 模型结果保留
         assertEquals(MotionClass.WALKING.ordinal, m.effectiveClassIndex) // 控制用人工选择
         assertEquals(10f, m.targetRaw, 1e-3f)
 
-        // 模型继续推理（EMA 需要两个窗口才会把最好的类别翻到 TRAIN）也不能覆盖人工选择
-        m.onPrediction(pred(MotionClass.TRAIN.ordinal))
-        m.onPrediction(pred(MotionClass.TRAIN.ordinal))
+        // 模型继续推理（EMA 需要两个窗口才会把最好的类别翻到 STATIONARY）也不能覆盖人工选择
+        m.onPrediction(pred(MotionClass.STATIONARY.ordinal))
+        m.onPrediction(pred(MotionClass.STATIONARY.ordinal))
         assertEquals(MotionClass.WALKING.ordinal, m.effectiveClassIndex)
         assertEquals(10f, m.targetRaw, 1e-3f)
-        assertEquals(MotionClass.TRAIN.ordinal, m.modelStableClassIndex)
+        assertEquals(MotionClass.STATIONARY.ordinal, m.modelStableClassIndex)
     }
 
     @Test
@@ -78,13 +78,13 @@ class MotionIntensityMapperOverrideTest {
     @Test
     fun `人工接管切换不会产生阶跃（仍受 slew 限制）`() {
         val m = mapper()
-        m.setManualClass(MotionClass.CYCLING.ordinal)
+        m.setManualClass(MotionClass.WALKING.ordinal)
         repeat(20) { m.step(200) }
-        assertEquals(20, m.step(200)) // 已收敛到 20
-        m.setManualClass(MotionClass.CAR.ordinal) // target 30
+        assertEquals(10, m.step(200)) // 已收敛到 10
+        m.setManualClass(MotionClass.CYCLING.ordinal) // target 20
         // 一帧 200ms 最多上升 4（20/s）
-        assertEquals(24, m.step(200))
-        assertTrue(m.step(200) <= 28)
+        assertEquals(14, m.step(200))
+        assertTrue(m.step(200) <= 18)
 
         // 切回低目标：下降按 slewDown 60/s，200ms 最多降 12
         m.setManualClass(MotionClass.STATIONARY.ordinal) // target 0
@@ -95,30 +95,32 @@ class MotionIntensityMapperOverrideTest {
     @Test
     fun `非法类别被拒绝且保持原选择`() {
         val m = mapper()
-        m.setManualClass(MotionClass.CAR.ordinal)
+        m.setManualClass(MotionClass.CYCLING.ordinal)
         assertFalse(m.setManualClass(-1))
         assertFalse(m.setManualClass(MotionClass.entries.size))
-        assertEquals(MotionClass.CAR.ordinal, m.manualClassIndex)
+        // 旧 5 类模型的 CAR=3 不再是合法下标
+        assertFalse(m.setManualClass(3))
+        assertEquals(MotionClass.CYCLING.ordinal, m.manualClassIndex)
     }
 
     @Test
     fun `归还自动后按模型类别映射`() {
         val m = mapper()
-        m.onPrediction(pred(MotionClass.CAR.ordinal))
+        m.onPrediction(pred(MotionClass.CYCLING.ordinal))
         m.setManualClass(MotionClass.WALKING.ordinal)
         assertEquals(10f, m.targetRaw, 1e-3f)
 
         assertTrue(m.setManualClass(null))
         assertNull(m.manualClassIndex)
-        assertEquals(MotionClass.CAR.ordinal, m.effectiveClassIndex)
-        assertEquals(30f, m.targetRaw, 1e-3f)
+        assertEquals(MotionClass.CYCLING.ordinal, m.effectiveClassIndex)
+        assertEquals(20f, m.targetRaw, 1e-3f)
     }
 
     @Test
     fun `安全机制结束会话时清空人工接管`() {
         val m = mapper()
-        m.onPrediction(pred(MotionClass.CAR.ordinal))
-        m.setManualClass(MotionClass.TRAIN.ordinal)
+        m.onPrediction(pred(MotionClass.CYCLING.ordinal))
+        m.setManualClass(MotionClass.WALKING.ordinal)
         m.reset()
         assertNull("reset 后人工选择不得延续到下一次控制会话", m.manualClassIndex)
         assertEquals(-1, m.effectiveClassIndex)
@@ -137,12 +139,12 @@ class MotionIntensityMapperOverrideTest {
     @Test
     fun `REST 矛盾消除只影响模型类别不覆盖人工接管`() {
         val m = mapper()
-        m.setManualClass(MotionClass.CAR.ordinal)
-        // 几乎静止的窗口 + 模型说 CAR → 模型稳定类别被修正为 STATIONARY
-        repeat(2) { m.onPrediction(pred(MotionClass.CAR.ordinal, gyro = 0.001f, accStd = 0.001f)) }
+        m.setManualClass(MotionClass.CYCLING.ordinal)
+        // 几乎静止的窗口 + 模型说 CYCLING → 模型稳定类别被修正为 STATIONARY；人工接管仍是 CYCLING
+        repeat(2) { m.onPrediction(pred(MotionClass.CYCLING.ordinal, gyro = 0.001f, accStd = 0.001f)) }
         assertEquals(MotionClass.STATIONARY.ordinal, m.modelStableClassIndex)
         assertTrue(m.restOverrideActive)
-        assertEquals("人工接管必须保持 CAR", MotionClass.CAR.ordinal, m.effectiveClassIndex)
-        assertEquals(30f, m.targetRaw, 1e-3f)
+        assertEquals("人工接管必须保持 CYCLING", MotionClass.CYCLING.ordinal, m.effectiveClassIndex)
+        assertEquals(20f, m.targetRaw, 1e-3f)
     }
 }

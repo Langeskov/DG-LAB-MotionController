@@ -8,6 +8,10 @@ A cheap fix is to detect "phone is motionless" from IMU energy and force STATION
 This script grids thresholds on real data and reports the trade-off, so the
 thresholds we hard-code in Kotlin are justified.
 
+NOTE: legacy 5-class research script. The shipped 2026-12-26 model is 3-class
+(STATIONARY/CAR/TRAIN merged into REST) and the rule now only overrides CYCLING;
+this script refuses a non-5-output ONNX instead of producing mislabelled metrics.
+
 Usage: python tools/rest_override_eval.py
 """
 
@@ -76,6 +80,11 @@ def main() -> int:
     import onnxruntime as ort
     sess = ort.InferenceSession(args.onnx, providers=["CPUExecutionProvider"])
     iname = sess.get_inputs()[0].name
+    if sess.get_outputs()[0].shape[-1] != 5:
+        raise SystemExit(
+            "rest_override_eval.py 是旧 5 类研究脚本：当前 ONNX 输出不是 5 类。"
+            "当前 3 类规则见 MotionIntensityMapper.restOverrideClasses={CYCLING} 与 docs/model-update-2026-12-26.md。"
+        )
     sc = json.load(open(args.scaler, encoding="utf-8"))
     mean = np.asarray(sc["mean"], dtype=np.float64)
     scale = np.asarray(sc["scale"], dtype=np.float64)

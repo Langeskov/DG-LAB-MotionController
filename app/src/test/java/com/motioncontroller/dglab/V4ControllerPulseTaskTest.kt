@@ -13,6 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
 /**
@@ -88,7 +89,8 @@ class V4ControllerPulseTaskTest {
 
     @Test
     fun disabledByDefaultRefusesPulseTask() {
-        val ctl = V4Controller(tickMs = 20, opIntervalMs = 1_000).also { controller = it }
+        val logs = CopyOnWriteArrayList<String>()
+        val ctl = V4Controller(tickMs = 20, opIntervalMs = 1_000, logSink = logs::add).also { controller = it }
         ctl.start("127.0.0.1", 0)
         val started = awaitState(ctl) { it.relayRunning && it.targetId.isNotBlank() }
         val app = FakeDglabApp(URI("ws://127.0.0.1:${started.port}/?tid=${started.targetId}"))
@@ -98,8 +100,8 @@ class V4ControllerPulseTaskTest {
             assertFalse("Phase 4A 默认必须关闭 t=0", accepted)
             assertTrue(ctl.state.value.pulseTasks.isEmpty())
             assertTrue(
-                "必须记录拒绝原因: ${ctl.logLines.value.takeLast(3)}",
-                ctl.logLines.value.any { "实验能力未启用" in it },
+                "必须记录拒绝原因: ${logs.takeLast(3)}",
+                logs.any { "实验能力未启用" in it },
             )
         } finally {
             app.closeQuietly()

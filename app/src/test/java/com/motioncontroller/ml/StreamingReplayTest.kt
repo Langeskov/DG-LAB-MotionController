@@ -11,8 +11,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * 流式重放 golden 测试：证明文档化的「最近 ≤250 帧算特征，再取最后 150 行」路径
- * 与 preprocess.py 语义一致（2026-10-31 audit HIGH）。
+ * 流式重放 golden 测试：证明文档化的「最近 ≤160 帧算特征，再取最后 150 行」路径
+ * 与 preprocess.py 语义一致（2026-10-31 audit HIGH；Phase 6.4 将历史上限从 250 收敛为 160）。
  *
  * 用 `golden_features.json` 的 260 行原始数据逐行喂 [SlidingWindowBuffer]（与端上
  * MotionPipeline 完全相同的入窗方式），在 totalFrames=150/200/250 各产出一个窗口：
@@ -54,16 +54,16 @@ class StreamingReplayTest {
         assertEquals(260, raw.size)
 
         val extractor = FeatureExtractor()
-        val buffer = SlidingWindowBuffer() // 150 / 50 / 250（端上默认契约）
+        val buffer = SlidingWindowBuffer() // 150 / 50 / 160（Phase 6.4 端上默认契约）
         val windows = ArrayList<Pair<Long, Array<DoubleArray>>>()
         for (i in raw.indices) {
             val out = buffer.push(raw[i]) ?: continue
             windows.add(buffer.totalFrames to out)
         }
 
-        // 首次产窗在 150 帧，之后每 50 帧一次；缓冲未满历史上限时行数随窗口增长
+        // 首次产窗在 150 帧，之后每 50 帧一次；Phase 6.4 起历史上限 160：第 200 帧窗口为 160 行、之后保持 160
         assertEquals(listOf(150L, 200L, 250L), windows.map { it.first })
-        assertEquals(listOf(150, 200, 250), windows.map { it.second.size })
+        assertEquals(listOf(150, 160, 160), windows.map { it.second.size })
 
         var checkedSpectralRows = 0
         for ((totalFrames, rows) in windows) {
@@ -76,7 +76,7 @@ class StreamingReplayTest {
             )
             assertEquals(minOf(totalFrames, SlidingWindowBuffer.DEFAULT_HISTORY_FRAMES.toLong()), n.toLong())
 
-            // 端上路径：transform(最近 ≤250 帧) → 取最后 150 行作为模型输入
+            // 端上路径：transform(最近 ≤160 帧) → 取最后 150 行作为模型输入
             val allFeatures = extractor.transform(rows)
             assertEquals(n, allFeatures.size)
             val modelWindow = allFeatures.copyOfRange(n - SlidingWindowBuffer.DEFAULT_WINDOW_SIZE, n)

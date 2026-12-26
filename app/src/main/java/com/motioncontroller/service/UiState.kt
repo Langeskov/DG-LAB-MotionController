@@ -3,6 +3,7 @@ package com.motioncontroller.service
 import com.motioncontroller.dglab.DglabState
 import com.motioncontroller.mapping.MappingConfig
 import com.motioncontroller.mapping.WaveConfig
+import com.motioncontroller.ml.MotionClass
 import com.motioncontroller.ml.MotionPipelineStatus
 import com.motioncontroller.ml.MotionPrediction
 
@@ -26,7 +27,8 @@ data class UiState(
     val link: DglabState = DglabState(),
     val pipeline: MotionPipelineStatus = MotionPipelineStatus(),
     val prediction: MotionPrediction? = null,
-    val smoothedProbs: List<Float> = List(5) { 0f },
+    /** 平滑后的类别概率；长度跟随当前 MotionClass 契约（3 类），不再硬编码旧五类长度。 */
+    val smoothedProbs: List<Float> = List(MotionClass.entries.size) { 0f },
     /** 模型判定的稳定类别（工程/诊断用；普通界面应显示 [effectiveClass]） */
     val stableClass: Int = -1,
     /** 当前实际参与映射的类别：AUTO = 模型稳定类别，MANUAL = [manualClass] */
@@ -62,7 +64,6 @@ data class UiState(
     val address: String = "",
     /** 给二维码用的 dungeon-lab 配对链接 */
     val qrPayload: String = "",
-    val logs: List<String> = emptyList(),
     val scalerValid: Boolean = false,
     val bindHost: String = "127.0.0.1",
     val port: Int = 9998,

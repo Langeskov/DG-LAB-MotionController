@@ -30,7 +30,7 @@ class SlidingWindowBufferTest {
         assertTrue(!buffer.hasFullWindow)
         assertEquals(150, SlidingWindowBuffer.DEFAULT_WINDOW_SIZE)
         assertEquals(50, SlidingWindowBuffer.DEFAULT_STRIDE)
-        assertEquals(250, SlidingWindowBuffer.DEFAULT_HISTORY_FRAMES)
+        assertEquals("Phase 6.4：最小精确历史 = 150 + 9 帧滚动历史对齐到 10 帧网格 → 160", 160, SlidingWindowBuffer.DEFAULT_HISTORY_FRAMES)
     }
 
     @Test
@@ -55,14 +55,14 @@ class SlidingWindowBufferTest {
         }
         assertEquals(expected, emittedAt)
 
-        // 窗口内容：末尾是最新帧
+        // 窗口内容：末尾是最新帧；Phase 6.4 起历史上限为 160（不再保留 250）
         assertNotNull(lastWindow)
         val win = lastWindow!!
-        assertEquals(250, win.size)
+        assertEquals(160, win.size)
         assertEquals(1000.0, win.last()[1], 0.0)
-        assertEquals(751.0, win.first()[1], 0.0) // 最近 250 帧 = 751..1000
+        assertEquals(841.0, win.first()[1], 0.0) // 最近 160 帧 = 841..1000
         assertEquals(150, buffer.bufferedFrames) // 对外展示封顶 150
-        assertEquals(250, buffer.bufferedRawFrames)
+        assertEquals(160, buffer.bufferedRawFrames)
     }
 
     @Test
@@ -81,7 +81,7 @@ class SlidingWindowBufferTest {
     fun resetClearsEverything() {
         val buffer = SlidingWindowBuffer()
         for (i in 0 until 200) buffer.push(frameId(i))
-        assertEquals(250 - 50, buffer.bufferedRawFrames) // 200 帧全部保留（< cap）
+        assertEquals(160, buffer.bufferedRawFrames) // 200 帧后保留最近 160 帧（Phase 6.4 默认历史）
         buffer.reset()
         assertEquals(0, buffer.bufferedFrames)
         assertEquals(0, buffer.bufferedRawFrames)

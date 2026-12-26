@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * 模型契约（AGENTS.md 4.4）：
  *  - 输入 `input`: float32 `[batch, 150, 24]`（已标准化）
- *  - 输出 `output`: float32 `[batch, 5]`（logits）
+ *  - 输出 `output`: float32 `[batch, 3]`（logits；STATIONARY(含 CAR/TRAIN)/WALKING/CYCLING）
  *
  * 执行提供策略（2026-10-31 真机事故后调整）：
  *  1. 优先使用 **XNNPACK**（低延迟）；创建后立即用全零输入做一次 warm-up 推理。
@@ -52,7 +52,7 @@ class MotionClassifier private constructor(
     @Volatile
     private var inputTensor: OnnxTensor? = null
 
-    /** 复用的 logits 读出缓冲（输出维度 5）。 */
+    /** 复用的 logits 读出缓冲（输出维度 3）。 */
     private val logits = FloatArray(CLASS_COUNT)
 
     private val closeGuard = AtomicBoolean(false)
@@ -61,7 +61,7 @@ class MotionClassifier private constructor(
     val closed: Boolean get() = closeGuard.get()
 
     /**
-     * 对 [WINDOW_SIZE] 帧 × [FEATURE_DIM] 维特征做一次推理，返回 softmax 后的 5 类概率。
+     * 对 [WINDOW_SIZE] 帧 × [FEATURE_DIM] 维特征做一次推理，返回 softmax 后的 3 类概率。
      *
      * @throws IllegalArgumentException 输入形状不符
      */
@@ -102,9 +102,11 @@ class MotionClassifier private constructor(
             val out = result.get(0) as OnnxTensor
             val buffer = out.floatBuffer
             val count = buffer.remaining()
-            val readInto = if (count == logits.size) logits else FloatArray(count)
-            buffer.get(readInto)
-            return Softmax.apply(readInto)
+            check(count == logits.size) {
+                "ONNX 输出类别数必须为 ${logits.size}，实际 $count；模型与 App 类别契约不匹配"
+            }
+            buffer.get(logits)
+            return Softmax.apply(logits)
         } finally {
             runCatching { result?.close() }
         }
@@ -143,8 +145,8 @@ class MotionClassifier private constructor(
         /** 特征维度（24）。 */
         const val FEATURE_DIM = FeatureExtractor.FEATURE_DIM
 
-        /** 类别数（STATIONARY/WALKING/CYCLING/CAR/TRAIN）。 */
-        const val CLASS_COUNT = 5
+        /** 类别数（STATIONARY(含 CAR/TRAIN)/WALKING/CYCLING，与训练侧 3class 一致）。 */
+        const val CLASS_COUNT = 3
 
         /**
          * ORT 线程数：XNNPACK 与纯 CPU 回退使用同一个值，避免两条路径性能差异过大。

@@ -45,9 +45,6 @@ object RelayProtocol {
     /** 控制器无 APP 接入的 idle 判定时间 */
     const val DEFAULT_IDLE_TIMEOUT_MS = 5 * 60_000L
 
-    /** 协议日志保留条数 */
-    const val MAX_LOG_LINES = 200
-
     fun hello(clientId: String): JsonObject =
         jsonObject("type" to jsonOf(TYPE_HELLO), "clientId" to jsonOf(clientId))
 

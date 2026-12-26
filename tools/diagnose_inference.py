@@ -182,6 +182,18 @@ def main() -> int:
     sc = json.load(open(args.scaler, encoding="utf-8"))
     mean = np.asarray(sc["mean"], dtype=np.float64)
     scale = np.asarray(sc["scale"], dtype=np.float64)
+    # 端侧输出类别表来自 scaler.labelMap（旧5类或新3类）；三分类把原始 CAR/TRAIN 真值并入 REST。
+    scaler_label_map = sc.get("labelMap") or LABEL_MAP
+    out_names = [k for k, _ in sorted(scaler_label_map.items(), key=lambda kv: kv[1])]
+    n_out = len(out_names)
+    raw_to_output = np.full(5, -1, dtype=np.int64)
+    for raw_name, raw_id in LABEL_MAP.items():
+        target = raw_name
+        if target not in scaler_label_map and raw_name in ("CAR", "TRAIN"):
+            target = "STATIONARY"
+        if target in scaler_label_map:
+            raw_to_output[raw_id] = int(scaler_label_map[target])
+    print(f"ONNX output classes ({n_out}): {out_names}; scheme={sc.get('labelScheme', 'legacy-5class')}")
 
     all_sessions = loader.SessionDataset(args.data, verbose=False).sessions
     wanted = [s.strip() for s in args.sessions.split(",") if s.strip()] or DEFAULT_SESSIONS
@@ -201,7 +213,7 @@ def main() -> int:
         ("F_stream400_la110_no_gnss", True, 2),
     ]
     totals = {name: [0, 0] for name, _, _ in configs}
-    confusions = {name: np.zeros((5, 5), dtype=int) for name, _, _ in configs}
+    confusions = {name: np.zeros((n_out, n_out), dtype=int) for name, _, _ in configs}
 
     for s in sessions:
         aligned_raw, _ = aligner.align(s.imu.copy(), s.gnss.copy())
@@ -239,6 +251,8 @@ def main() -> int:
                 continue
             wl = np.asarray(win_labels, dtype=np.int64)
             valid = wl >= 0
+            wl = raw_to_output[wl[valid]]
+            valid = wl >= 0
             wins = [w for w, keep in zip(wins, valid) if keep]
             wl = wl[valid]
             if not wins:
@@ -249,7 +263,7 @@ def main() -> int:
             for t, p in zip(wl, pred):
                 confusions[name][int(t), int(p)] += 1
             print(f"  {name:<28} windows={len(pred):<6} acc={(pred == wl).mean():.3f} "
-                  f"dist={np.bincount(pred, minlength=5).tolist()}")
+                  f"dist={np.bincount(pred, minlength=n_out).tolist()}")
 
     print("\n=== summary accuracy / windows ===")
     for name, _, _ in configs:
@@ -263,9 +277,9 @@ def main() -> int:
     for name in ("A_offline", "C_stream250", "E_stream400_la110"):
         print(f"-- {name}")
         cm = confusions[name]
-        print("             " + "".join(f"{lbl:>11}" for lbl in LABEL_NAMES))
-        for i, lbl in enumerate(LABEL_NAMES):
-            print(f"   {lbl:<10}" + "".join(f"{cm[i, j]:>11d}" for j in range(5)))
+        print("             " + "".join(f"{lbl:>11}" for lbl in out_names))
+        for i, lbl in enumerate(out_names):
+            print(f"   {lbl:<10}" + "".join(f"{cm[i, j]:>11d}" for j in range(n_out)))
     return 0
 
 

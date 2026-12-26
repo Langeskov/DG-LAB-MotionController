@@ -24,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.motioncontroller.mapping.WaveConfig
 import com.motioncontroller.mapping.WaveShape
-import com.motioncontroller.service.UiState
+import com.motioncontroller.ui.model.WavePanelSnapshot
 import com.motioncontroller.ui.components.DataText
 import com.motioncontroller.ui.components.McPanel
 import com.motioncontroller.ui.components.McSlider
@@ -66,21 +66,23 @@ private val DurationOptions = listOf(0, 30, 60, 300)
  */
 @Composable
 fun WavePanel(
-    state: UiState,
+    snapshot: WavePanelSnapshot,
     onWaveConfig: (WaveConfig) -> Unit,
+    /** 连续/离散波形编辑结束 → 立即 flush 去抖中的最新配置。 */
+    onEditFinished: () -> Unit = {},
 ) {
     val strings = rememberUiStrings()
-    val wave = state.wave
-    val active = state.waveActive
+    val wave = snapshot.wave
+    val active = snapshot.active
     var expanded by rememberSaveable { mutableStateOf(false) }
     val statusColor = when {
-        state.emergencyStopped -> McColors.Danger
+        snapshot.estopLatched -> McColors.Danger
         active -> McColors.BlueAccent
         wave.enabled -> McColors.IceBlue
         else -> McColors.TextDim
     }
     val statusText = when {
-        state.emergencyStopped -> strings.estopLatched
+        snapshot.estopLatched -> strings.estopLatched
         active -> strings.waveStatusModulating
         wave.enabled -> strings.waveStatusEnabled
         else -> strings.waveStatusOff
@@ -157,7 +159,10 @@ fun WavePanel(
             SegmentedSelector(
                 options = listOf(strings.off, strings.on),
                 selectedIndex = if (wave.enabled) 1 else 0,
-                onSelect = { onWaveConfig(wave.copy(enabled = it == 1)) },
+                onSelect = {
+                    onWaveConfig(wave.copy(enabled = it == 1))
+                    onEditFinished()
+                },
                 accent = McColors.BlueAccent,
             )
 
@@ -169,7 +174,10 @@ fun WavePanel(
                     options = ShapeOptions.map { strings.waveShapeName(it) },
                     selectedIndex = ShapeOptions.indexOf(wave.shape).coerceAtLeast(0),
                     onSelect = { index ->
-                        ShapeOptions.getOrNull(index)?.let { onWaveConfig(wave.copy(shape = it)) }
+                        ShapeOptions.getOrNull(index)?.let {
+                            onWaveConfig(wave.copy(shape = it))
+                            onEditFinished()
+                        }
                     },
                     height = 32.dp,
                     accent = McColors.BlueAccent,
@@ -183,6 +191,7 @@ fun WavePanel(
                         onValueChange = { onWaveConfig(wave.copy(frequencyHz = it)) },
                         valueRange = 0.1f..1.5f,
                         steps = 13,
+                        onValueChangeFinished = onEditFinished,
                         modifier = Modifier.weight(1f),
                         accent = McColors.BlueAccent,
                     )
@@ -202,6 +211,7 @@ fun WavePanel(
                         onValueChange = { onWaveConfig(wave.copy(depthPercent = it.toInt())) },
                         valueRange = 0f..100f,
                         steps = 19,
+                        onValueChangeFinished = onEditFinished,
                         modifier = Modifier.weight(1f),
                         accent = McColors.BlueAccent,
                     )
@@ -223,7 +233,10 @@ fun WavePanel(
                     options = DurationOptions.map { durationOptionLabel(strings, it) },
                     selectedIndex = durationIndex,
                     onSelect = { index ->
-                        DurationOptions.getOrNull(index)?.let { onWaveConfig(wave.copy(durationSec = it)) }
+                        DurationOptions.getOrNull(index)?.let {
+                            onWaveConfig(wave.copy(durationSec = it))
+                            onEditFinished()
+                        }
                     },
                     height = 32.dp,
                     accent = McColors.BlueAccent,
@@ -241,14 +254,14 @@ fun WavePanel(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel(strings.envelope, color = McColors.TextDim, modifier = Modifier.width(64.dp))
                     MeterBar(
-                        fraction = state.waveGain.coerceIn(0f, 1f),
+                        fraction = snapshot.gain.coerceIn(0f, 1f),
                         modifier = Modifier.weight(1f),
                         color = McColors.BlueAccent,
                         height = 6.dp,
                     )
                     Spacer(Modifier.width(8.dp))
                     DataText(
-                        text = "${(state.waveGain * 100).toInt()}%",
+                        text = "${(snapshot.gain * 100).toInt()}%",
                         style = McType.dataSmall,
                         color = McColors.TextSecondary,
                         modifier = Modifier.width(72.dp),
@@ -258,21 +271,21 @@ fun WavePanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     MetricChip(
                         label = strings.waveBaseOutput,
-                        value = "${state.waveBaseIntensity}",
+                        value = "${snapshot.baseIntensity}",
                         modifier = Modifier.weight(1f),
                     )
                     MetricChip(
                         label = strings.waveModOutput,
-                        value = "${state.targetIntensity}",
+                        value = "${snapshot.targetIntensity}",
                         modifier = Modifier.weight(1f),
                     )
                     MetricChip(
                         label = strings.waveRemaining,
-                        value = if (wave.durationSec == 0) "∞" else "${state.waveRemainingSec}s",
+                        value = if (wave.durationSec == 0) "∞" else "${snapshot.remainingSec}s",
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (!state.armed) {
+                if (!snapshot.armed) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         strings.waveArmedNote,

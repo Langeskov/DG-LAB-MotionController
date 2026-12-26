@@ -3,6 +3,7 @@ package com.motioncontroller.mapping
 import com.motioncontroller.ml.MotionClass
 import com.motioncontroller.ml.MotionPrediction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,16 +31,16 @@ class MotionIntensityMapperTest {
     @Test
     fun `需要连续两个窗口才切换稳定类别`() {
         val mapper = MotionIntensityMapper(MappingConfig(switchWindows = 2))
-        assertEquals(-1, mapper.onPrediction(pred(MotionClass.CAR.ordinal)))
+        assertEquals(-1, mapper.onPrediction(pred(MotionClass.CYCLING.ordinal)))
         assertEquals(-1, mapper.stableClassIndex)
-        assertEquals(MotionClass.CAR.ordinal, mapper.onPrediction(pred(MotionClass.CAR.ordinal)))
-        assertEquals(MotionClass.CAR.ordinal, mapper.stableClassIndex)
+        assertEquals(MotionClass.CYCLING.ordinal, mapper.onPrediction(pred(MotionClass.CYCLING.ordinal)))
+        assertEquals(MotionClass.CYCLING.ordinal, mapper.stableClassIndex)
     }
 
     @Test
     fun `类别基准与手动偏移叠加并钳制安全上限`() {
         val mapper = MotionIntensityMapper(
-            MappingConfig(classBase = listOf(0f, 10f, 20f, 30f, 40f), safetyMax = 60, switchWindows = 1),
+            MappingConfig(classBase = listOf(0f, 10f, 20f), safetyMax = 60, switchWindows = 1),
         )
         mapper.onPrediction(pred(MotionClass.CYCLING.ordinal))
         assertEquals(20f, mapper.targetRaw, 1e-3f)
@@ -49,7 +50,7 @@ class MotionIntensityMapperTest {
 
         mapper.setManualOffset(40f) // manualLimit 默认 40
         assertEquals(40f, mapper.manualOffset, 1e-3f)
-        // 30 + 40 = 70，但 safetyMax=60 会钳制
+        // 20 + 40 = 60，正好是 safetyMax=60 的上限
         assertEquals(60f, mapper.targetRaw, 1e-3f)
 
         mapper.updateConfig(mapper.config.copy(safetyMax = 35))
@@ -59,22 +60,22 @@ class MotionIntensityMapperTest {
     @Test
     fun `强度按 slew 速率逼近目标`() {
         val mapper = MotionIntensityMapper(
-            MappingConfig(classBase = listOf(0f, 10f, 20f, 30f, 40f), safetyMax = 60, switchWindows = 1, slewPerSecond = 20f),
+            MappingConfig(classBase = listOf(0f, 10f, 20f), safetyMax = 60, switchWindows = 1, slewPerSecond = 20f),
         )
-        mapper.onPrediction(pred(MotionClass.CAR.ordinal)) // target 30
+        mapper.onPrediction(pred(MotionClass.CYCLING.ordinal)) // target 20
         // 200ms 最多 4
         assertEquals(4, mapper.step(200))
         assertEquals(8, mapper.step(200))
-        // 足够长时间后到达 30
+        // 足够长时间后到达 20
         var last = 0
         repeat(50) { last = mapper.step(200) }
-        assertEquals(30, last)
+        assertEquals(20, last)
     }
 
     @Test
     fun `reset 后归零且不再输出强度`() {
         val mapper = MotionIntensityMapper(MappingConfig(switchWindows = 1))
-        mapper.onPrediction(pred(MotionClass.TRAIN.ordinal))
+        mapper.onPrediction(pred(MotionClass.CYCLING.ordinal))
         assertTrue(mapper.targetRaw > 0f)
         mapper.reset()
         assertEquals(-1, mapper.stableClassIndex)
@@ -85,69 +86,75 @@ class MotionIntensityMapperTest {
     @Test
     fun `类别序号与训练标签顺序一致`() {
         assertEquals(
-            listOf("STATIONARY", "WALKING", "CYCLING", "CAR", "TRAIN"),
+            listOf("STATIONARY", "WALKING", "CYCLING"),
             MotionClass.entries.map { it.name },
         )
     }
 
     @Test
-    fun `几乎静止时 CAR 被矛盾消除为 STATIONARY`() {
+    fun `默认类别基准只给真正的人体运动类别高于零`() {
+        // STATIONARY 吸收旧 CAR/TRAIN：人静止、载具可行驶 → 默认基准 0。
+        assertEquals(listOf(0f, 10f, 20f), MappingConfig.Default.classBase)
+        assertEquals(setOf(MotionClass.CYCLING.ordinal), MappingConfig.Default.restOverrideClasses)
+    }
+
+    @Test
+    fun `几乎静止时 CYCLING 被矛盾消除为 STATIONARY`() {
         val mapper = MotionIntensityMapper(MappingConfig())
-        val quietCar = pred(MotionClass.CAR.ordinal, gyro = 0.001f, accStd = 0.005f)
-        mapper.onPrediction(quietCar)
+        val quietCycling = pred(MotionClass.CYCLING.ordinal, gyro = 0.001f, accStd = 0.005f)
+        mapper.onPrediction(quietCycling)
         // 第一个安静窗口：还没达到 restWindows，仍未稳定
         assertEquals(-1, mapper.stableClassIndex)
-        mapper.onPrediction(quietCar)
+        mapper.onPrediction(quietCycling)
         assertEquals(MotionClass.STATIONARY.ordinal, mapper.stableClassIndex)
         assertTrue(mapper.restOverrideActive)
         assertEquals(0f, mapper.targetRaw, 1e-3f)
     }
 
     @Test
-    fun `安静窗口的 TRAIN 不会被矛盾消除`() {
+    fun `安静窗口的 WALKING 不会被矛盾消除`() {
         val mapper = MotionIntensityMapper(MappingConfig())
-        val quietTrain = pred(MotionClass.TRAIN.ordinal, gyro = 0.001f, accStd = 0.03f)
-        mapper.onPrediction(quietTrain)
-        mapper.onPrediction(quietTrain)
-        // 火车车厢本身和静止一样安静，不能靠能量否定
-        assertEquals(MotionClass.TRAIN.ordinal, mapper.stableClassIndex)
-        assertTrue(!mapper.restOverrideActive)
+        val quietWalking = pred(MotionClass.WALKING.ordinal, gyro = 0.001f, accStd = 0.03f)
+        mapper.onPrediction(quietWalking)
+        mapper.onPrediction(quietWalking)
+        // 3 类方案只保留 CYCLING→STATIONARY 的矛盾消除；WALKING 不参与该规则
+        assertEquals(MotionClass.WALKING.ordinal, mapper.stableClassIndex)
+        assertFalse(mapper.restOverrideActive)
     }
 
     @Test
-    fun `真正运动的 CAR 不会被矛盾消除`() {
+    fun `真正运动的 CYCLING 不会被矛盾消除`() {
         val mapper = MotionIntensityMapper(MappingConfig())
-        val movingCar = pred(MotionClass.CAR.ordinal, gyro = 0.08f, accStd = 0.2f)
-        mapper.onPrediction(movingCar)
-        mapper.onPrediction(movingCar)
-        assertEquals(MotionClass.CAR.ordinal, mapper.stableClassIndex)
-        assertTrue(!mapper.restOverrideActive)
+        val movingCycling = pred(MotionClass.CYCLING.ordinal, gyro = 0.08f, accStd = 0.2f)
+        mapper.onPrediction(movingCycling)
+        mapper.onPrediction(movingCycling)
+        assertEquals(MotionClass.CYCLING.ordinal, mapper.stableClassIndex)
+        assertFalse(mapper.restOverrideActive)
     }
 
     @Test
     fun `下降与归零按 slewDownPerSecond 更快`() {
         val mapper = MotionIntensityMapper(
             MappingConfig(
-                classBase = listOf(0f, 10f, 20f, 30f, 40f),
+                classBase = listOf(0f, 10f, 20f),
                 safetyMax = 60,
                 switchWindows = 1,
                 slewPerSecond = 20f,
                 slewDownPerSecond = 60f,
             ),
         )
-        mapper.onPrediction(pred(MotionClass.CAR.ordinal)) // target 30
+        mapper.onPrediction(pred(MotionClass.CYCLING.ordinal)) // target 20
         var last = 0
         repeat(20) { last = mapper.step(200) }
-        assertEquals(30, last)
+        assertEquals(20, last)
 
         // EMA 需要 2 个窗口才把 STATIONARY 推到最大概率
         mapper.onPrediction(pred(MotionClass.STATIONARY.ordinal))
         mapper.onPrediction(pred(MotionClass.STATIONARY.ordinal))
         assertEquals(MotionClass.STATIONARY.ordinal, mapper.stableClassIndex)
         assertEquals(0f, mapper.targetRaw, 1e-3f)
-        // 下降 60/s：200ms 最多降 12 → 30 → 18
-        assertEquals(18, mapper.step(200))
-        assertEquals(6, mapper.step(200))
+        // 下降 60/s：200ms 最多降 12 → 20 → 8 → 0
+        assertEquals(8, mapper.step(200))
         assertEquals(0, mapper.step(200))
     }
 
@@ -156,7 +163,7 @@ class MotionIntensityMapperTest {
         val mapper = MotionIntensityMapper(
             MappingConfig(switchWindows = 1, slewPerSecond = 20f, slewDownPerSecond = 60f),
         )
-        mapper.onPrediction(pred(MotionClass.CAR.ordinal)) // target 30
+        mapper.onPrediction(pred(MotionClass.CYCLING.ordinal)) // target 20
         // 10s 的 dt 会被钳制到 200ms：上升 20/s → 最多 +4
         assertEquals(4, mapper.step(10_000))
         // 负数 dt（时钟回拨等异常）不产生任何变化
