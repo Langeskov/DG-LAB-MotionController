@@ -304,7 +304,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     // Stage 2: RECOVERY CHECK —— 边框已完全退出后才切换 POLAR BLUE；
-                    // 只读取现有 UiState（不重启服务/Relay、不重新握手），最多等待 2.6s 让状态稳定。
+                    // 只读取现有 UiState（不重启服务/Relay、不重新握手），最多等待 3.2s 让状态稳定。
                     recoveryOrdinal = EstopRecoveryPhase.CHECKING.ordinal
                     var waitedMs = 0
                     var canRestore = false

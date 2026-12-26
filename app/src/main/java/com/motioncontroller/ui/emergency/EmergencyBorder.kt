@@ -99,7 +99,7 @@ private val DIVIDER_COLOR = McColors.EmergencyRed.copy(alpha = 0.55f)
  * 动画策略（性能约束）：
  *  - **无限循环动画**的值只在 `graphicsLayer { }` / `Canvas` 的 draw lambda 内读取，
  *    因此每帧只重绘图层 / 重画 canvas，**不触发逐帧重组**；不使用 withFrameNanos 手写循环。
- *  - **展开动画**（0 → 完整厚度，350ms）天然会改动布局尺寸，因此会在这 350ms 内重组装饰层；
+ *  - **展开动画**（0 → 完整厚度，420ms）天然会改动布局尺寸，因此会在这 420ms 内重组装饰层；
  *    中央 content 的 alpha 通过 graphicsLayer 读取，不因展开而重组业务内容。
  *  - [reduceMotion] = true 时不创建任何无限动画、展开立即完成；红黑配色、完整文字、静态图案保留。
  *
@@ -469,7 +469,7 @@ private fun VerticalAlertRail(
 /**
  * 展开进度 0 → 1：[reduceMotion] = true 时直接返回 1f（边框立即完整，无展开动画）。
  *
- * 尺寸动画不可避免会在这 350ms 内重组对应装饰层，但只影响装饰层，内容层通过
+ * 尺寸动画不可避免会在这 420ms 内重组对应装饰层，但只影响装饰层，内容层通过
  * graphicsLayer 读 alpha，不受展开影响。
  */
 @Composable
