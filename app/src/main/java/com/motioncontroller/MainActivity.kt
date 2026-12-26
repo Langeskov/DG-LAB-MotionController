@@ -357,7 +357,7 @@ class MainActivity : ComponentActivity() {
                 // ① PRE-FLIGHT 齿轮进设置后按返回键固定跳 OPERATION；② 进程重建恢复出旧的 OPERATION。
                 // 现在所有进入 OPERATION 的跳转都过这里，未连接一律落回 PRE-FLIGHT。
                 val enterOperation: () -> Unit = {
-                    screenOrdinal = if (uiState.link.appConnected) {
+                    screenOrdinal = if (safetyManualAccepted && uiState.link.appConnected) {
                         Screen.OPERATION.ordinal
                     } else {
                         Screen.PREFLIGHT.ordinal

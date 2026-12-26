@@ -656,7 +656,7 @@ object EnUiStrings : UiStrings {
     override val safetyManualAccept = "ACKNOWLEDGE AND CONTINUE"
     override val volumeKeyStopTitle = "LOCK-SCREEN PHYSICAL-KEY E-STOP"
     override val volumeKeyStopOff = "Control is idle: physical-key listener is inactive"
-    override val volumeKeyStopSessionActive = "REMOTE-VOLUME SESSION ACTIVE · SYSTEM ROUTING UNVERIFIED"
+    override val volumeKeyStopSessionActive = "ACTIVE · UNVERIFIED"
     override val volumeKeyStopFirstPress = "FIRST VOLUME-UP RECEIVED · RELEASE, THEN PRESS AGAIN"
     override val volumeKeyStopInstruction = "Two short VOLUME-UP presses = latched E-STOP; VOLUME-DOWN cancels the sequence."
     override val volumeKeyStopCaveat = "Volume keys are reserved while running. OEMs may suppress callbacks; session state is not proof that the shortcut is available."

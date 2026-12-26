@@ -625,7 +625,7 @@ object ZhUiStrings : UiStrings {
     override val safetyManualAccept = "确认并继续"
     override val volumeKeyStopTitle = "锁屏实体按键急停"
     override val volumeKeyStopOff = "控制未启用：实体按键监听关闭"
-    override val volumeKeyStopSessionActive = "远程音量会话已启用 · 系统转发仍待实机验证"
+    override val volumeKeyStopSessionActive = "会话启用 · 待实机验证"
     override val volumeKeyStopFirstPress = "已收到第一次音量上键 · 松开后请在短时间内再按一次"
     override val volumeKeyStopInstruction = "音量上键短按两次 = E-STOP 锁存；音量下键取消本次双击。"
     override val volumeKeyStopCaveat = "运行期间音量键由应用占用；厂商系统可能不转发事件，不能把会话状态视为急停可用证明。"

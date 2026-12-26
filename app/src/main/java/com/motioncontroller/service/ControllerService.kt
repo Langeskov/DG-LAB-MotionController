@@ -80,8 +80,8 @@ import java.util.concurrent.atomic.AtomicLong
  *    link/pipeline 的 collectors、控制循环都跑在该作用域里，stop 时 cancelAndJoin，
  *    不会泄漏协程，旧 link 的收尾事件也不会覆盖新引擎状态（[isActiveEngine] 令牌校验）。
  *
- * 安全：未 armed 绝不下发；急停锁存；APP 断连/服务销毁归零+清任务；
- *       armed 但 >3s 无新推理 → 死手看门狗强制归零并暂停映射（不自动重新 arm）。
+ * 安全：未 armed 绝不下发；急停锁存；APP/设备失联与服务销毁时尝试停止；
+ *       armed 但 >3s 无新推理 → 锁存急停；独立 V4 控制租约用于检测服务控制循环停摆。
  */
 class ControllerService : Service() {
 
