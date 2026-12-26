@@ -6,10 +6,10 @@ import android.content.Context
  * First-use acknowledgement for the safety manual.
  *
  * This is an operator acknowledgement, not a safety interlock or proof of competence.
- * The E-STOP latch remains in the separate backup-excluded safety preference file.
+ * It is stored beside (but under a separate key from) the E-STOP latch in backup-excluded safety preferences.
  */
 object SafetyManualAcknowledgement {
-    private const val PREFS = "motion_controller"
+    private const val PREFS = "motion_controller_safety"
     private const val KEY_ACCEPTED = "safety_manual_accepted"
 
     fun isAccepted(context: Context): Boolean =

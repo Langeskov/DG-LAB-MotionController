@@ -244,6 +244,9 @@ private fun SafetyManualPanel(
     var showDialog by remember { mutableStateOf(false) }
     var acknowledged by remember { mutableStateOf(false) }
     val manualScroll = rememberScrollState()
+    LaunchedEffect(showDialog) {
+        if (showDialog) manualScroll.scrollTo(0)
+    }
 
     McPanel(
         accent = if (accepted) McColors.BlueAccent.copy(alpha = 0.35f) else McColors.Warning,
