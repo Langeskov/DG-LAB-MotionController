@@ -433,8 +433,8 @@ object ZhUiStrings : UiStrings {
     override val mappingSourceLabel = "映射来源"
     override val manualOverrideActiveTitle = "人工接管生效"
     override val manualOverrideActiveBody = "输出使用人工类别索引 {0}；上方模型稳定类别仅供参考。"
-    override val currentPrediction = "当前识别结果"
-    override val predictedClass = "识别类别"
+    override val currentPrediction = "ONNX 原始输出"
+    override val predictedClass = "原始预测类别"
     override val confidence = "置信度"
     override val gyroMean = "陀螺均值"
     override val accStd = "加速度标准差"
@@ -479,7 +479,7 @@ object ZhUiStrings : UiStrings {
     override val restRuleTitle = "静止修正规则"
     override val restRuleBody =
         "陀螺均值 < {0} rad/s 且加速度标准差 < {1} m/s²、连续 {2} 个窗口时，" +
-            "骑行预测强制判为静止；汽车 / 火车已并入静止（载具）类。"
+            "步行 / 骑行预测强制判为静止；汽车 / 火车已并入静止（载具）类。"
     override val recognitionPausedTitle = "识别已暂停"
     override val recognitionPausedBody =
         "超过 3 秒没有新的识别结果（息屏 / 传感器暂停）；强度强制归零；" +

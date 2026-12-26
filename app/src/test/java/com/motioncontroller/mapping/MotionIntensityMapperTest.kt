@@ -95,7 +95,10 @@ class MotionIntensityMapperTest {
     fun `默认类别基准只给真正的人体运动类别高于零`() {
         // STATIONARY 吸收旧 CAR/TRAIN：人静止、载具可行驶 → 默认基准 0。
         assertEquals(listOf(0f, 10f, 20f), MappingConfig.Default.classBase)
-        assertEquals(setOf(MotionClass.CYCLING.ordinal), MappingConfig.Default.restOverrideClasses)
+        assertEquals(
+            setOf(MotionClass.WALKING.ordinal, MotionClass.CYCLING.ordinal),
+            MappingConfig.Default.restOverrideClasses,
+        )
     }
 
     @Test
@@ -112,12 +115,23 @@ class MotionIntensityMapperTest {
     }
 
     @Test
-    fun `安静窗口的 WALKING 不会被矛盾消除`() {
+    fun `安静窗口的 WALKING 被静止证据修正`() {
         val mapper = MotionIntensityMapper(MappingConfig())
         val quietWalking = pred(MotionClass.WALKING.ordinal, gyro = 0.001f, accStd = 0.03f)
         mapper.onPrediction(quietWalking)
+        assertEquals(-1, mapper.stableClassIndex)
         mapper.onPrediction(quietWalking)
-        // 3 类方案只保留 CYCLING→STATIONARY 的矛盾消除；WALKING 不参与该规则
+        assertEquals(MotionClass.STATIONARY.ordinal, mapper.stableClassIndex)
+        assertTrue(mapper.restOverrideActive)
+        assertEquals(0f, mapper.targetRaw, 1e-3f)
+    }
+
+    @Test
+    fun `真正步行不会被静止证据误拦截`() {
+        val mapper = MotionIntensityMapper(MappingConfig())
+        val movingWalking = pred(MotionClass.WALKING.ordinal, gyro = 1.9f, accStd = 0.2f)
+        mapper.onPrediction(movingWalking)
+        mapper.onPrediction(movingWalking)
         assertEquals(MotionClass.WALKING.ordinal, mapper.stableClassIndex)
         assertFalse(mapper.restOverrideActive)
     }

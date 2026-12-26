@@ -840,24 +840,36 @@ private fun StartStopPanel(
     onDisarm: () -> Unit,
 ) {
     val strings = rememberUiStrings()
-    val phaseColor = when (snapshot.phase) {
+    val reduceMotion = rememberReduceMotion()
+    val targetPhaseColor = when (snapshot.phase) {
         ControlPhase.RUNNING -> McColors.Success
         ControlPhase.STARTING, ControlPhase.STOPPING -> McColors.Warning
         ControlPhase.FAULT, ControlPhase.ESTOP_LATCHED -> McColors.Danger
         ControlPhase.STANDBY -> McColors.TextDim
     }
+    val phaseColor by animateColorAsState(
+        targetValue = targetPhaseColor,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180),
+        label = "control-phase-color",
+    )
     McPanel(accent = if (snapshot.armed) McColors.BlueAccent.copy(alpha = 0.4f) else null) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SectionLabel(strings.controlEngine, color = McColors.TextDim)
             Spacer(Modifier.weight(1f))
             StatusLamp(color = phaseColor, size = 7.dp)
             Spacer(Modifier.width(5.dp))
-            val phaseText = strings.controlPhase(snapshot.phase)
-            Text(
-                phaseText.uiCase(),
-                style = McType.label.cjkTuned(phaseText),
-                color = phaseColor,
-            )
+            Crossfade(
+                targetState = snapshot.phase,
+                animationSpec = tween(durationMillis = if (reduceMotion) 0 else 140),
+                label = "control-phase-label",
+            ) { phase ->
+                val phaseText = strings.controlPhase(phase)
+                Text(
+                    phaseText.uiCase(),
+                    style = McType.label.cjkTuned(phaseText),
+                    color = phaseColor,
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         if (!snapshot.armed) {

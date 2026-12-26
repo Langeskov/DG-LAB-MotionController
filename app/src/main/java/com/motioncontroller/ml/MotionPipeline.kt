@@ -380,10 +380,12 @@ class MotionPipeline(private val context: Context) : MotionPipelineApi {
      *
      * 训练数据实测（10 个会话的离线窗口）：静止 gyro≈0.0006/acc_std≈0.004，
      * 汽车 gyro 中位数 0.079、骑行 0.34、步行 1.9；火车与静止一样安静（gyro≈0.0014）。
-     * 3 类模型已把汽车/火车并入 STATIONARY（人静止、载具可行驶），能量规则只用于
-     * 否定「几乎无振动却判 CYCLING」的矛盾结果。
+     * 3 类模型已把汽车/火车并入 STATIONARY（人静止、载具可行驶）。
+     * 低能量证据会用于复核 WALKING / CYCLING；若陀螺仪或加速度计缺失，则不提供静止证据。
      */
     private fun motionEnergy(rows: Array<DoubleArray>): Pair<Float, Float> {
+        // 传感器缺失不等于“静止”。返回高能量哨兵，阻止静止覆盖规则在退化数据上触发。
+        if (!imuCollector.hasGyroscope || !imuCollector.hasAccelerometer) return 1f to 1f
         val start = (rows.size - WINDOW_SIZE).coerceAtLeast(0)
         var gyroSum = 0.0
         var accSum = 0.0

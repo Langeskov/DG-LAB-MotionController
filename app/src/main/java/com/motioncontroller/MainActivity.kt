@@ -24,7 +24,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -264,7 +270,7 @@ class MainActivity : ComponentActivity() {
                         else -> McColors.Background
                     },
                     animationSpec = tween(
-                        durationMillis = if (reduceMotion) 0 else SYSTEM_BAR_TRANSITION_MS,
+                        durationMillis = if (reduceMotion || uiState.emergencyStopped) 0 else SYSTEM_BAR_TRANSITION_MS,
                     ),
                     label = "system-bar-surface",
                 )
@@ -424,99 +430,114 @@ class MainActivity : ComponentActivity() {
                         .background(systemBarSurface)
                         .safeDrawingPadding(),
                 ) {
-                    when {
-                        showEmergency -> EmergencyScreen(
-                            state = uiState,
-                            onRequestReset = { service?.requestEmergencyReset() },
-                            onReissueStop = { service?.emergencyStop() },
-                            onRetryRelay = { restartEngine(uiState.bindHost, uiState.port) },
-                            released = recoveryPhase == EstopRecoveryPhase.RELEASED,
-                            backgroundColor = systemBarSurface,
-                        )
-
-                        showRecoveryCheck -> RecoveryScreen(
-                            state = uiState,
-                            serviceBound = serviceBound,
-                            backgroundColor = systemBarSurface,
-                        )
-
-                        renderScreen == Screen.PREFLIGHT -> PreflightScreen(
-                            state = uiState,
-                            serviceBound = serviceBound,
-                            appVersion = appVersion,
-                            onSelectMode = { mode -> selectMode(mode) },
-                            onCopyAddress = { copyText(strings.copyLabelAddress, uiState.address) },
-                            onRetryService = { restartEngine(uiState.bindHost, uiState.port) },
-                            onOpenEngineering = openEngineering,
-                            safetyManualAccepted = safetyManualAccepted,
-                            onSafetyManualAccepted = {
-                                SafetyManualAcknowledgement.markAccepted(this@MainActivity)
-                                safetyManualAccepted = true
-                            },
-                            onEnterOperation = enterOperation,
-                        )
-
-                        renderScreen == Screen.OPERATION -> OperationScreen(
-                            state = uiState,
-                            // 恢复成功后的短暂提示，放在 OPERATION 正常内容流中，不覆盖标题/链路栏。
-                            recoveryBanner = showRestoredBanner,
-                            onArm = operationActions.onArm,
-                            onDisarm = operationActions.onDisarm,
-                            onEmergencyStop = operationActions.onEmergencyStop,
-                            onTakeManualControl = operationActions.onTakeManualControl,
-                            onSelectManualClass = operationActions.onSelectManualClass,
-                            onReturnToAuto = operationActions.onReturnToAuto,
-                            onManualOffset = operationActions.onManualOffset,
-                            onWaveConfig = operationActions.onWaveConfig,
-                            onMappingEditFinished = operationActions.onMappingEditFinished,
-                            onOpenEngineering = openEngineering,
-                        )
-
-                        renderScreen == Screen.EMERGENCY -> EmergencyScreen(
-                            state = uiState,
-                            // 复位是完整的异步安全流程（重发停止命令 → 等 APP 回执 → 自检 → 清锁存），
-                            // 不是简单地“把布尔值改回 false”。
-                            onRequestReset = { service?.requestEmergencyReset() },
-                            // 重复下发急停是幂等的：控制器会再次排队 A/B 归零 + clear。
-                            onReissueStop = { service?.emergencyStop() },
-                            // 恢复本地中继/引擎（急停期间不允许普通控制，但允许恢复链路以完成安全复位）。
-                            onRetryRelay = { restartEngine(uiState.bindHost, uiState.port) },
-                            backgroundColor = systemBarSurface,
-                        )
-
-                        renderScreen == Screen.ENGINEERING -> EngineeringScreen(
-                            state = uiState,
-                            logs = uiLogs,
-                            appVersion = appVersion,
-                            languageMode = languageMode,
-                            lockScreenReadiness = lockScreenReadiness,
-                            onLanguageModeChange = { mode -> applyLanguageMode(mode) },
-                            onRequestNotificationPermission = { requestNotificationPermissionForLockScreen() },
-                            onOpenAppNotificationSettings = { openAppNotificationSettings() },
-                            onOpenChannelSettings = { openNotificationChannelSettings() },
-                            onAddQuickTile = { requestAddQuickTile() },
-                            onBack = closeEngineering,
-                            onCopyAddress = { copyText(strings.copyLabelAddress, uiState.address) },
-                            onRestartRelay = { host, port -> restartEngine(host, port) },
-                            onApplyMapping = { cfg: MappingConfig -> service?.updateMappingConfig(cfg) },
-                            onManualOffset = { service?.setManualOffset(it) },
-                            onMappingEditFinished = { service?.flushMappingPersistence() },
-                            onCopyLogs = {
-                                // 复制走同步最新快照，包含尚未到 250ms 批量窗口的最近日志。
-                                val latestLogs = service?.currentLogs() ?: uiLogs
-                                copyText(
-                                    strings.shareSubjectLogs,
-                                    latestLogs.takeLast(120).joinToString("\n"),
-                                )
-                            },
-                            onExportDiagnostics = {
-                                val latestLogs = service?.currentLogs() ?: uiLogs
-                                shareText(
-                                    strings.shareSubjectDiagnostics,
-                                    DiagnosticsText.build(uiState, appVersion, latestLogs),
-                                )
-                            },
-                        )
+                    AnimatedContent(
+                        targetState = renderScreen,
+                        modifier = Modifier.fillMaxSize(),
+                        transitionSpec = {
+                            if (
+                                reduceMotion ||
+                                initialState == Screen.EMERGENCY ||
+                                targetState == Screen.EMERGENCY
+                            ) {
+                                fadeIn(animationSpec = tween(durationMillis = 0)) togetherWith
+                                    fadeOut(animationSpec = tween(durationMillis = 0))
+                            } else {
+                                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                                (fadeIn(animationSpec = tween(durationMillis = 180)) +
+                                    slideInHorizontally(
+                                        animationSpec = tween(durationMillis = 210),
+                                        initialOffsetX = { width -> direction * (width / 32) },
+                                    )) togetherWith
+                                    (fadeOut(animationSpec = tween(durationMillis = 130)) +
+                                        slideOutHorizontally(
+                                            animationSpec = tween(durationMillis = 160),
+                                            targetOffsetX = { width -> -direction * (width / 48) },
+                                        ))
+                            }
+                        },
+                        label = "main-screen-transition",
+                    ) { targetScreen ->
+                        when (targetScreen) {
+                            Screen.EMERGENCY -> {
+                                when {
+                                    showEmergency -> EmergencyScreen(
+                                        state = uiState,
+                                        onRequestReset = { service?.requestEmergencyReset() },
+                                        onReissueStop = { service?.emergencyStop() },
+                                        onRetryRelay = { restartEngine(uiState.bindHost, uiState.port) },
+                                        released = recoveryPhase == EstopRecoveryPhase.RELEASED,
+                                        backgroundColor = systemBarSurface,
+                                    )
+                                    showRecoveryCheck -> RecoveryScreen(
+                                        state = uiState,
+                                        serviceBound = serviceBound,
+                                        backgroundColor = systemBarSurface,
+                                    )
+                                    else -> EmergencyScreen(
+                                        state = uiState,
+                                        onRequestReset = { service?.requestEmergencyReset() },
+                                        onReissueStop = { service?.emergencyStop() },
+                                        onRetryRelay = { restartEngine(uiState.bindHost, uiState.port) },
+                                        backgroundColor = systemBarSurface,
+                                    )
+                                }
+                            }
+                            Screen.PREFLIGHT -> PreflightScreen(
+                                state = uiState,
+                                serviceBound = serviceBound,
+                                appVersion = appVersion,
+                                onSelectMode = { mode -> selectMode(mode) },
+                                onCopyAddress = { copyText(strings.copyLabelAddress, uiState.address) },
+                                onRetryService = { restartEngine(uiState.bindHost, uiState.port) },
+                                onOpenEngineering = openEngineering,
+                                safetyManualAccepted = safetyManualAccepted,
+                                onSafetyManualAccepted = {
+                                    SafetyManualAcknowledgement.markAccepted(this@MainActivity)
+                                    safetyManualAccepted = true
+                                },
+                                onEnterOperation = enterOperation,
+                            )
+                            Screen.OPERATION -> OperationScreen(
+                                state = uiState,
+                                recoveryBanner = showRestoredBanner,
+                                onArm = operationActions.onArm,
+                                onDisarm = operationActions.onDisarm,
+                                onEmergencyStop = operationActions.onEmergencyStop,
+                                onTakeManualControl = operationActions.onTakeManualControl,
+                                onSelectManualClass = operationActions.onSelectManualClass,
+                                onReturnToAuto = operationActions.onReturnToAuto,
+                                onManualOffset = operationActions.onManualOffset,
+                                onWaveConfig = operationActions.onWaveConfig,
+                                onMappingEditFinished = operationActions.onMappingEditFinished,
+                                onOpenEngineering = openEngineering,
+                            )
+                            Screen.ENGINEERING -> EngineeringScreen(
+                                state = uiState,
+                                logs = uiLogs,
+                                appVersion = appVersion,
+                                languageMode = languageMode,
+                                lockScreenReadiness = lockScreenReadiness,
+                                onLanguageModeChange = { mode -> applyLanguageMode(mode) },
+                                onRequestNotificationPermission = { requestNotificationPermissionForLockScreen() },
+                                onOpenAppNotificationSettings = { openAppNotificationSettings() },
+                                onOpenChannelSettings = { openNotificationChannelSettings() },
+                                onAddQuickTile = { requestAddQuickTile() },
+                                onBack = closeEngineering,
+                                onCopyAddress = { copyText(strings.copyLabelAddress, uiState.address) },
+                                onRestartRelay = { host, port -> restartEngine(host, port) },
+                                onApplyMapping = { cfg: MappingConfig -> service?.updateMappingConfig(cfg) },
+                                onManualOffset = { service?.setManualOffset(it) },
+                                onMappingEditFinished = { service?.flushMappingPersistence() },
+                                onCopyLogs = {
+                                    val latestLogs = service?.currentLogs() ?: uiLogs
+                                    copyText(strings.shareSubjectLogs, latestLogs.takeLast(120).joinToString("\n"))
+                                },
+                                onExportDiagnostics = {
+                                    val latestLogs = service?.currentLogs() ?: uiLogs
+                                    shareText(strings.shareSubjectDiagnostics, DiagnosticsText.build(uiState, appVersion, latestLogs))
+                                },
+                            )
+                        }
                     }
                 }
                 }

@@ -25,9 +25,10 @@ data class MappingConfig(
      */
     val slewDownPerSecond: Float = 60f,
     /**
-     * 矛盾消除：模型预测 CYCLING（必然有振动）但手机几乎静止时，改判 STATIONARY。
-     * 3 类模型里 STATIONARY 已经吸收 CAR/TRAIN（人静止、载具可行驶），不再需要旧的
-     * CAR/TRAIN 矛盾消除；保留的规则只纠正「静止却判骑行」的假阳性。
+     * 静止证据修正：模型预测 WALKING / CYCLING，但 IMU 连续显示手机几乎静止时，
+     * 稳定类别改判 STATIONARY。只在陀螺与加速度能量同时低、连续多个窗口成立时触发；
+     * 不使用 GNSS 低速阈值，避免把慢速步行/骑行误压成静止。
+     * CAR/TRAIN 已在三分类训练目标中并入 STATIONARY，不是端上输出类别。
      */
     val restOverrideEnabled: Boolean = true,
     /** 静止判定：窗口陀螺仪模长均值阈值（rad/s） */
@@ -36,8 +37,11 @@ data class MappingConfig(
     val restAccStdThreshold: Float = 0.06f,
     /** 连续多少个「几乎静止」窗口后触发矛盾消除 */
     val restWindows: Int = 2,
-    /** 需要校验的类别（3 类方案只有 CYCLING；STATIONARY 本来就是静止，WALKING 不覆盖） */
-    val restOverrideClasses: Set<Int> = setOf(MotionClass.CYCLING.ordinal),
+    /** 低能量证据可纠正的移动类别；静止本身不需要二次覆盖。 */
+    val restOverrideClasses: Set<Int> = setOf(
+        MotionClass.WALKING.ordinal,
+        MotionClass.CYCLING.ordinal,
+    ),
 ) {
     companion object {
         val Default = MappingConfig()
@@ -195,8 +199,8 @@ class MotionIntensityMapper(initial: MappingConfig = MappingConfig.Default) {
         var best = 0
         for (i in 1 until n) if (emaProbs[i] > emaProbs[best]) best = i
 
-        // 矛盾消除：模型说 CYCLING（必然有振动），但 IMU 显示手机几乎静止。
-        // 注意不能把这条规则用来区分「桌面静止 vs 车内/火车」：这些已合并进 STATIONARY。
+        // 静止证据优先：模型说 WALKING/CYCLING，但 IMU 连续几窗都低能量时，
+        // 不能让噪声或 GNSS 特征单独把人判成运动。CAR/TRAIN 的语义已合并到 STATIONARY。
         val quiet = prediction.gyroMean < config.restGyroThreshold &&
             prediction.accStd < config.restAccStdThreshold
         quietStreak = if (quiet) quietStreak + 1 else 0

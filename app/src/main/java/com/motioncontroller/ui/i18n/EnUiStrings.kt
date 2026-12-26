@@ -448,8 +448,8 @@ object EnUiStrings : UiStrings {
     override val manualOverrideActiveTitle = "manual override active"
     override val manualOverrideActiveBody =
         "Output uses manual class index {0}; the model stable class above is diagnostic only."
-    override val currentPrediction = "CURRENT PREDICTION"
-    override val predictedClass = "predicted class"
+    override val currentPrediction = "RAW ONNX OUTPUT"
+    override val predictedClass = "raw model class"
     override val confidence = "confidence"
     override val gyroMean = "gyro mean"
     override val accStd = "acc std"
@@ -495,8 +495,8 @@ object EnUiStrings : UiStrings {
     override val statusInactive = "INACTIVE"
     override val restRuleTitle = "rest rule"
     override val restRuleBody =
-        "A CYCLING prediction is forced to STATIONARY when gyroMean < {0} rad/s and " +
-            "accStd < {1} m/s² for {2} window(s). CAR/TRAIN are already part of STATIONARY."
+        "A WALKING or CYCLING prediction is forced to STATIONARY when gyroMean < {0} rad/s and " +
+            "accStd < {1} m/s² for {2} consecutive window(s). CAR/TRAIN are already part of STATIONARY."
     override val recognitionPausedTitle = "recognition paused"
     override val recognitionPausedBody =
         "No fresh prediction for >3s (screen off / sensor pause). Intensity is forced to 0; " +

@@ -138,12 +138,21 @@ object MappingJson {
             ?.map { it!! }
             ?: d.classBase
 
-        // 非法类别下标直接丢弃（3 类：0..2 合法，越界忽略）；字段缺失/非数组 → 默认集合
-        val restClasses = (obj[KEY_REST_CLASSES] as? JsonArray)
+        // 非法类别下标直接丢弃（3 类：0..2 合法，越界忽略）。
+        val parsedRestClasses = (obj[KEY_REST_CLASSES] as? JsonArray)
             ?.mapNotNull { (it as? JsonPrimitive)?.intOrNull }
             ?.filter { it in 0 until MotionClass.entries.size }
             ?.toSet()
-            ?: d.restOverrideClasses
+        // 旧版默认值是 {CYCLING}。扩展到 WALKING + CYCLING；
+        // 其它显式自定义集合（包括空集合）保持原样。
+        val restClasses = if (
+            parsedRestClasses == null ||
+            parsedRestClasses == setOf(MotionClass.CYCLING.ordinal)
+        ) {
+            d.restOverrideClasses
+        } else {
+            parsedRestClasses
+        }
 
         return MappingConfig(
             classBase = classBase,

@@ -86,10 +86,28 @@ class MappingJsonTest {
         assertEquals(1f, cfg.slewDownPerSecond, 1e-4f)
         assertEquals(0f, cfg.manualLimit, 1e-4f)
         assertEquals(1, cfg.restWindows)
-        // 非法类别下标被丢弃，重复项去重
-        assertEquals(setOf(MotionClass.CYCLING.ordinal), cfg.restOverrideClasses)
+        // 旧默认 {CYCLING} 自动迁移；非法下标被丢弃、重复项去重
+        assertEquals(
+            setOf(MotionClass.WALKING.ordinal, MotionClass.CYCLING.ordinal),
+            cfg.restOverrideClasses,
+        )
         // manualLimit=0 → 偏移被钳制到 0
         assertEquals(0f, snapshot.manualOffset, 1e-4f)
+    }
+
+    @Test
+    fun `旧版默认静止修正集合迁移为步行加骑行`() {
+        val snapshot = MappingJson.decode(
+            """{"config":{"restOverrideClasses":[2]}}""",
+        )
+        assertEquals(
+            setOf(MotionClass.WALKING.ordinal, MotionClass.CYCLING.ordinal),
+            snapshot.config.restOverrideClasses,
+        )
+        val explicitEmpty = MappingJson.decode(
+            """{"config":{"restOverrideClasses":[]}}""",
+        )
+        assertTrue(explicitEmpty.config.restOverrideClasses.isEmpty())
     }
 
     @Test
