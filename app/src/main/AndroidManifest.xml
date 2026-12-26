@@ -10,6 +10,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- 可选 GNSS：用于 gps_speed 特征；拒绝也允许运行（speed 退化为 0） -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />

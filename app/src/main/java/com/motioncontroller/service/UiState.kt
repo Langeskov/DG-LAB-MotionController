@@ -40,6 +40,10 @@ data class UiState(
     val targetIntensity: Int = 0,
     val currentIntensity: Int = 0,
     val emergencyStopped: Boolean = false,
+    /** MediaSession 远程音量会话已启用；不代表 OEM 已实际转发按键。 */
+    val volumeKeyStopActive: Boolean = false,
+    /** 已收到第一次音量上键，等待释放后再次按下。 */
+    val volumeKeyFirstPressPending: Boolean = false,
     /**
      * E-STOP 复位流程阶段（真实状态机在 ControllerService；UI 只渲染）。
      * 只有 [EstopResetPhase.NONE] 且 [emergencyStopped] = false 才代表锁存已解除。
