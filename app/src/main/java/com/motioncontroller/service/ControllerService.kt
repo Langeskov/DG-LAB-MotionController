@@ -10,8 +10,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.media.MediaMetadata
-import android.media.MediaSession
 import android.media.VolumeProvider
+import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Binder
 import android.os.Build
@@ -135,6 +135,8 @@ class ControllerService : Service() {
         private const val PREDICTION_STALE_MS = 3000L
         /** Clear abandoned first-press state after remote-volume callbacks go quiet. */
         private const val VOLUME_KEY_RESET_DELAY_MS = 1000L
+        /** 进程停顿检测节拍（ms）；配合 uptime 差值识别 OEM 后台冻结（深度休眠不计入 uptime）。 */
+        private const val PROCESS_LIVENESS_TICK_MS = 2_000L
         /** 看门狗日志节流（ms）。 */
         private const val STALE_LOG_INTERVAL_MS = 3000L
         /** 通知最小刷新间隔（ms）；文案变化/过渡（arm/estop）不受限。 */
@@ -257,6 +259,9 @@ class ControllerService : Service() {
      */
     private val logBuffer = ControllerLogBuffer()
     private var logFlushJob: Job? = null
+    /** 进程停顿诊断（HyperOS 省电策略冻结会挂起中继/WebSocket；解冻后记录停顿证据）。 */
+    private val stallDetector = ProcessStallDetector()
+    private var livenessJob: Job? = null
 
     /** 诊断 UI 订阅的批量发布日志流（旧→新，≤120 行，最多约 4 次/s 更新）。 */
     val logs: StateFlow<List<String>> = logBuffer.published
@@ -313,6 +318,7 @@ class ControllerService : Service() {
                 logBuffer.flushIfDue(SystemClock.elapsedRealtime())
             }
         }
+        startLivenessMonitor()
         createNotificationChannel()
         engineThread = HandlerThread("svc-engine-looper").apply { start() }
         engineHandler = Handler(engineThread.looper)
@@ -336,6 +342,12 @@ class ControllerService : Service() {
         volumeKeyMediaSession = runCatching {
             MediaSession(this, "MotionController-VolumeKey-EStop").apply {
                 setPlaybackToRemote(provider)
+                // MediaSession.postToCallbackDelayed() drops volume adjustments unless a
+                // Callback is installed (mCallback != null), even when the remote
+                // VolumeProvider is registered. Install an empty callback so
+                // MSG_ADJUST_VOLUME reaches provider.onAdjustVolume(); transport actions
+                // stay absent and are never used to arm/start control.
+                setCallback(object : MediaSession.Callback() {})
                 // AOSP selects a default volume session only when PlaybackState.isActive().
                 // This is a synthetic control-route state, not actual audio playback.
                 setMetadata(
@@ -531,6 +543,8 @@ class ControllerService : Service() {
         }
         foregroundStarted = false
         // 停止发布任务（不依赖主线程 ticker：onDestroy 的 runBlocking 期间它可能被阻塞）。
+        livenessJob?.cancel()
+        livenessJob = null
         logFlushJob?.cancel()
         logFlushJob = null
         // 取消防抖定时器后同步落盘尚未持久化的最终 MappingSnapshot（不能依赖已取消的 scope）。
@@ -1625,6 +1639,26 @@ class ControllerService : Service() {
      * 服务/控制日志：只进 logcat + 唯一展示环（O(1) 追加，不复制列表、不更新 UiState）。
      * 协议/中继日志通过 V4Link(logSink = logBuffer::append) 直接写入同一个环，按真实发生顺序交错。
      */
+    /**
+     * 每 2s 记录一次 uptime；若两次之间出现 ≥6s 的 uptime 跳跃，说明 CPU 仍在运行但本进程
+     * 有一段时间没有被调度——在 HyperOS 上对应 GreezeManager 的后台冻结。冻结期间中继
+     * 无法读取/回应 APP 的 WebSocket，解冻后常见 `Connection reset by peer`，即「偶发无法连接」。
+     * 这里只记录证据；真正的规避是让用户在系统里把省电策略设为「无限制」。
+     */
+    private fun startLivenessMonitor() {
+        livenessJob?.cancel()
+        livenessJob = scope.launch {
+            while (isActive) {
+                delay(PROCESS_LIVENESS_TICK_MS)
+                val gap = stallDetector.onTick(SystemClock.uptimeMillis()) ?: continue
+                log(
+                    "! 进程停顿 ${gap}ms（uptime）：系统冻结/休眠可能挂起了中继与 APP 长连接；" +
+                        "若 APP 显示无法连接或连接断开，请重新连接 APP，并将省电策略设为「无限制」",
+                )
+            }
+        }
+    }
+
     private fun log(message: String) {
         val line = "${System.currentTimeMillis() % 100000} $message"
         Log.i(TAG, message)

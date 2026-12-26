@@ -661,6 +661,19 @@ object EnUiStrings : UiStrings {
     override val volumeKeyStopInstruction = "Two short VOLUME-UP presses = latched E-STOP; VOLUME-DOWN cancels the sequence."
     override val volumeKeyStopCaveat = "No audio plays, but SystemUI may show a media-control card. Volume keys are reserved while running; OEMs may suppress callbacks, so session state is not proof that the shortcut works."
 
+    // ───────────────────────── HyperOS background keep-alive / connection stability ─────────────────────────
+    override val batteryKeepAliveTitle = "BACKGROUND KEEP-ALIVE · PREVENT APP DROPS"
+    override val batteryKeepAliveRestrictedBody =
+        "HyperOS currently treats this app as freezable: once it is in the background or the screen turns off, " +
+            "the system freezes the process, so the relay cannot service DG-LAB APP messages and the long-lived " +
+            "connection is reset (seen as occasional \"unable to connect / APP disconnected\"). " +
+            "Tap the button below and set the battery policy to \"No restrictions\"; this notice disappears on return."
+    override val batteryKeepAliveUnknownBody =
+        "Could not confirm the HyperOS battery policy. If you see occasional \"unable to connect / APP disconnected\" " +
+            "after going to the background or turning the screen off, set this app's battery policy to \"No restrictions\"."
+    override val batteryKeepAliveOk = "Battery policy is set to \"No restrictions\"; HyperOS no longer freezes this app in the background/screen-off."
+    override val batteryKeepAliveAction = "OPEN BATTERY POLICY · NO RESTRICTIONS"
+
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     override val lockScreenPanelTitle = "LOCK SCREEN QUICK CONTROL"
     override val lockScreenPanelNote =

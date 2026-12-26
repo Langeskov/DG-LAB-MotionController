@@ -54,6 +54,9 @@ internal class V4Controller(
     private val tickMs: Long = DEFAULT_TICK_MS,
     private val opIntervalMs: Long = DEFAULT_OP_INTERVAL_MS,
     private val pendingTtlMs: Long = DEFAULT_PENDING_TTL_MS,
+    /** APP 已接入但未收到设备快照时，重发 devices.get 的间隔 / 最大重试次数（避免首帧丢失后永久空设备）。 */
+    private val devicesGetRetryMs: Long = DEFAULT_DEVICES_GET_RETRY_MS,
+    private val devicesGetMaxRetries: Int = DEFAULT_DEVICES_GET_MAX_RETRIES,
     private val writerCapacity: Int = OutboundWriter.DEFAULT_CAPACITY,
     private val writerDropThreshold: Int = OutboundWriter.DEFAULT_DROP_THRESHOLD,
     /** Phase 4A：t=0 ApppendPulseData 实验能力；默认关闭（会绕过强度闭环安全约束）。 */
@@ -116,6 +119,10 @@ internal class V4Controller(
 
     /** 延迟一个 tick 再发 devices.get 的 clientId（attach 后立刻发可能与 APP 初始化竞争） */
     private val pendingDevicesGet = LinkedHashSet<String>()
+    /** 本次 APP 会话是否已收到设备快照/增量（或带 devices 的 devices.get 响应）。 */
+    private var devicesSnapshotReceived = false
+    private var devicesGetRetries = 0
+    private var nextDevicesGetRetryAtNanos = 0L
 
     private var relay: V4RelayServer? = null
 
@@ -596,6 +603,9 @@ internal class V4Controller(
                 reportedB = null
                 pendingRequests.clear()
                 pendingDevicesGet.clear()
+                devicesSnapshotReceived = false
+                devicesGetRetries = 0
+                nextDevicesGetRetryAtNanos = 0L
                 log("APP 全部断开：控制器归零、清空设备")
             } else if (removed) {
                 log("APP 断开 clientId=$clientId（剩余 ${appIds.size}）")
@@ -703,13 +713,34 @@ internal class V4Controller(
     }
 
     private fun dispatchPendingDevicesGetLocked() {
-        if (pendingDevicesGet.isEmpty()) return
-        val clients = pendingDevicesGet.toList()
-        pendingDevicesGet.clear()
-        for (clientId in clients) {
-            if (appIds.contains(clientId)) {
-                sendRequestLocked(METHOD_DEVICES_GET, null, onlyClientId = clientId)
+        if (pendingDevicesGet.isNotEmpty()) {
+            val clients = pendingDevicesGet.toList()
+            pendingDevicesGet.clear()
+            for (clientId in clients) {
+                if (appIds.contains(clientId)) {
+                    sendRequestLocked(METHOD_DEVICES_GET, null, onlyClientId = clientId)
+                }
             }
+        }
+        // APP 已连上但第一帧 devices.snapshot 迟迟未到（APP 仍在初始化、首帧丢失，或进程被
+        // 系统冻结时）：按节奏重发 devices.get。响应里带 devices 时会走 applySnapshotLocked，
+        // 同样结束重试；收到空 snapshot 也算同步完成（确实没有设备）。
+        if (appIds.isEmpty() || devicesSnapshotReceived) return
+        val now = System.nanoTime()
+        if (now < nextDevicesGetRetryAtNanos) return
+        if (devicesGetRetries >= devicesGetMaxRetries) {
+            if (devicesGetRetries == devicesGetMaxRetries) {
+                devicesGetRetries++
+                log("! devices.get 重试耗尽：APP 已连接但未收到设备快照；APP 可能尚未就绪、在后台或被系统冻结")
+            }
+            return
+        }
+        devicesGetRetries++
+        nextDevicesGetRetryAtNanos = now + devicesGetRetryMs.coerceAtLeast(1L) * 1_000_000L
+        val clients = appIds.toList()
+        log("! devices.get 未收到设备快照，重试 #${devicesGetRetries}/${devicesGetMaxRetries}（clients=${clients.size}）")
+        for (clientId in clients) {
+            sendRequestLocked(METHOD_DEVICES_GET, null, onlyClientId = clientId)
         }
     }
 
@@ -1258,6 +1289,8 @@ internal class V4Controller(
     }
 
     private fun applySnapshotLocked(clientId: String, devices: JsonArray) {
+        devicesSnapshotReceived = true
+        devicesGetRetries = 0
         val changed = registry.applySnapshot(devices)
         recordSnapshotOwnersLocked(clientId, devices)
         // Phase 3 诊断：只记录每个会话的首个 devices.snapshot 原文（截断），用于确认真实 APP 上报字段
@@ -1269,6 +1302,8 @@ internal class V4Controller(
     }
 
     private fun applyPatchLocked(clientId: String, added: JsonArray?, removed: JsonArray?) {
+        devicesSnapshotReceived = true
+        devicesGetRetries = 0
         val changed = registry.applyPatch(added, removed)
         if (added != null) {
             for (element in added) {
@@ -1287,6 +1322,8 @@ internal class V4Controller(
     }
 
     private fun applySlotsPatchLocked(clientId: String, slots: JsonArray) {
+        devicesSnapshotReceived = true
+        devicesGetRetries = 0
         val changed = registry.applySlotsPatch(slots)
         for (element in slots) {
             val slotId = slotIdOf(element) ?: continue
@@ -1387,6 +1424,9 @@ internal class V4Controller(
         targetB = 0
         loggedSnapshotPayload = false
         loggedSlotsPatchPayload = false
+        devicesSnapshotReceived = false
+        devicesGetRetries = 0
+        nextDevicesGetRetryAtNanos = System.nanoTime() + devicesGetRetryMs.coerceAtLeast(1L) * 1_000_000L
         pendingDevicesGet.clear()
         pendingDevicesGet.add(newClientId)
         // 已断开 APP 的未决请求不可能再得到正确响应；仍在线的保留（1:N 下各自结算）
@@ -1526,6 +1566,8 @@ internal class V4Controller(
 
         /** 未决 RPC TTL：device.op 的 resp 可能延迟到任务完成，给足时间；超时只记录不影响安全 */
         const val DEFAULT_PENDING_TTL_MS = 60_000L
+        const val DEFAULT_DEVICES_GET_RETRY_MS = 3_000L
+        const val DEFAULT_DEVICES_GET_MAX_RETRIES = 4
         const val WRITER_DRAIN_TIMEOUT_MS = 500L
         const val DROP_LOG_INTERVAL_MS = 1_000L
         const val FALLBACK_LOG_INTERVAL_MS = 5_000L

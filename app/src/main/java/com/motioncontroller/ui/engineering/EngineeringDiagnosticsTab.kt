@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.motioncontroller.service.UiState
+import com.motioncontroller.ui.components.BackgroundPolicyNotice
 import com.motioncontroller.ui.components.CheckRow
 import com.motioncontroller.ui.components.DataText
 import com.motioncontroller.ui.components.EmptyHint
@@ -108,6 +109,8 @@ internal fun EngineeringDiagnosticsTab(
             onOpenChannelSettings = onOpenChannelSettings,
             onAddTile = onAddQuickTile,
         )
+
+        BackgroundPolicyNotice(showWhenUnrestricted = true)
 
         EngineeringPanel(title = strings.reportExport, accent = McColors.BlueAccent) {
             KeyValueRow(strings.appVersionLabel, appVersion)

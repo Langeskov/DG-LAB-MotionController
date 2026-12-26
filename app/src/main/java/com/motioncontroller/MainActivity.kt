@@ -523,13 +523,18 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val intent = Intent(this, ControllerService::class.java)
-        ContextCompat.startForegroundService(this, intent)
     }
 
     override fun onStart() {
         super.onStart()
         val intent = Intent(this, ControllerService::class.java)
+        // 每次进入前台都确保前台服务处于「已启动」状态，而不只是绑定：
+        // - 仅 bindService(BIND_AUTO_CREATE) 会创建服务但不会走 onStartCommand/startEngine；
+        //   若 HyperOS 在后台冻结/回收期间销毁了 Service，返回 Activity 时只绑定会得到
+        //   「本地服务失败 / V4 中继失败」，APP 无法连接（实机冻结复现：service destroy 后
+        //   onStart 只 bind，relay 不监听）。这里重新 startForegroundService，startEngine 对
+        //   已在运行的引擎是幂等的；Activity 重建（onCreate→onStart）也只有这一次调用。
+        ContextCompat.startForegroundService(this, intent)
         bindService(intent, connection, Context.BIND_AUTO_CREATE)
     }
 

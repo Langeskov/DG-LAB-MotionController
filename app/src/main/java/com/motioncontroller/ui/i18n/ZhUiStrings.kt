@@ -630,6 +630,16 @@ object ZhUiStrings : UiStrings {
     override val volumeKeyStopInstruction = "音量上键短按两次 = E-STOP 锁存；音量下键取消本次双击。"
     override val volumeKeyStopCaveat = "无音频播放，但系统可能显示媒体控制卡片；运行期间音量键由应用占用，厂商可能不转发事件。会话启用不等于急停可用。"
 
+    // ───────────────────────── HyperOS 后台保活 / 连接稳定性 ─────────────────────────
+    override val batteryKeepAliveTitle = "后台保活 · 防止 APP 偶发断连"
+    override val batteryKeepAliveRestrictedBody =
+        "HyperOS 当前把本应用列为可冻结应用：退到后台或息屏后，系统会冻结进程，导致中继无法处理 APP 消息、长连接被断开（表现为偶发「无法连接 / APP 断开」）。" +
+            "请点击下方按钮，将省电策略设为「无限制」；返回后本提示会自动消失。"
+    override val batteryKeepAliveUnknownBody =
+        "无法确认 HyperOS 省电策略。若退到后台或息屏后偶发「无法连接 / APP 断开」，请将本应用的省电策略设为「无限制」。"
+    override val batteryKeepAliveOk = "省电策略已设为「无限制」，HyperOS 不会在后台/息屏时冻结本应用。"
+    override val batteryKeepAliveAction = "打开省电策略 · 设为无限制"
+
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     override val lockScreenPanelTitle = "锁屏快捷控制"
     override val lockScreenPanelNote =

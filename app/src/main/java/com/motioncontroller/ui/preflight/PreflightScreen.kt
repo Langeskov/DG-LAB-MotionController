@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import com.motioncontroller.service.UiState
 import com.motioncontroller.ui.QrCode
+import com.motioncontroller.ui.components.BackgroundPolicyNotice
 import com.motioncontroller.ui.components.CheckRow
 import com.motioncontroller.ui.components.DataText
 import com.motioncontroller.ui.components.EmptyHint
@@ -188,6 +189,8 @@ fun PreflightScreen(
                     accepted = safetyManualAccepted,
                     onAccepted = onSafetyManualAccepted,
                 )
+
+                BackgroundPolicyNotice()
 
                 ChecklistPanel(snapshot = snapshot)
 

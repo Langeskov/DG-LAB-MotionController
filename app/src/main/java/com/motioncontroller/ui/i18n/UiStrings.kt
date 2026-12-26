@@ -655,6 +655,13 @@ interface UiStrings {
     val volumeKeyStopInstruction: String
     val volumeKeyStopCaveat: String
 
+    // ───────────────────────── HyperOS 后台保活 / 连接稳定性 ─────────────────────────
+    val batteryKeepAliveTitle: String
+    val batteryKeepAliveRestrictedBody: String
+    val batteryKeepAliveUnknownBody: String
+    val batteryKeepAliveOk: String
+    val batteryKeepAliveAction: String
+
     // ───────────────────────── 锁屏快捷控制可达性 / 就绪状态（Phase 5.1 Iteration 3） ─────────────────────────
     /** 工程页「锁屏快捷控制」就绪面板。 */
     val lockScreenPanelTitle: String

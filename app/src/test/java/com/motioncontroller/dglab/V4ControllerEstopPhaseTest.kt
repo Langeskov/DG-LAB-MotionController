@@ -365,7 +365,13 @@ class V4ControllerEstopPhaseTest {
         app.sendEvent("devices.snapshot", snapshotEvent())
         awaitState(ctl) { it.activeSlotId == "slot-1" }
         // 回 devices.get 的 resp（避免未决请求污染后续 pending 断言）
-        app.replyOk(getReq.messageData()?.str("reqId"))
+        val getReqId = getReq.messageData()?.str("reqId")
+        app.replyOk(getReqId)
+        // 等 resp 被控制器真正处理后返回：否则 resetAllIntensities() 后立即断言 pending 数时，
+        // devices.get 这一条可能还没被移除（偶发 expected 2 but was 3）。
+        if (!getReqId.isNullOrBlank()) {
+            awaitState(ctl) { ctl.pendingRequestEntries().none { it.second == getReqId } }
+        }
     }
 
     /** 依序收下急停的 A 归零 / B 归零 / clear 三条命令（顺序由控制器保证）。 */

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.motioncontroller.mapping.WaveConfig
 import com.motioncontroller.ml.MotionClass
 import com.motioncontroller.service.UiState
+import com.motioncontroller.ui.components.BackgroundPolicyNotice
 import com.motioncontroller.ui.components.DataText
 import com.motioncontroller.ui.components.EmergencyStopGlyph
 import com.motioncontroller.ui.components.GearButton
@@ -148,6 +149,7 @@ fun OperationScreen(
                     ControlSessionRestoredBanner()
                 }
                 VolumeKeyStopPanel(state)
+                BackgroundPolicyNotice()
 
                 if (alerts.recognitionPausedWhileArmed) {
                     WarningBanner(
