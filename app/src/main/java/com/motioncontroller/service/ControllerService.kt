@@ -8,12 +8,17 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.media.MediaSession
+import android.media.VolumeProvider
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -126,6 +131,8 @@ class ControllerService : Service() {
         private const val TICK_MS = 100L
         /** 看门狗：armed 状态下超过该时长没有新推理结果 → 强制归零并暂停映射。 */
         private const val PREDICTION_STALE_MS = 3000L
+        /** Clear abandoned first-press state after remote-volume callbacks go quiet. */
+        private const val VOLUME_KEY_RESET_DELAY_MS = 1000L
         /** 看门狗日志节流（ms）。 */
         private const val STALE_LOG_INTERVAL_MS = 3000L
         /** 通知最小刷新间隔（ms）；文案变化/过渡（arm/estop）不受限。 */
@@ -183,6 +190,12 @@ class ControllerService : Service() {
 
     private val binder = LocalBinder()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    // Remote-volume session is active only while ARMED; it does not publish fake playback metadata/state.
+    private val volumeKeyPolicy = VolumeKeyEstopPolicy()
+    private var volumeKeyMediaSession: MediaSession? = null
+    private var volumeKeySessionActive = false
+    private var volumeKeyResetJob: Job? = null
 
     /**
      * 唯一 UI 状态（唯一写入者 = 本服务）。与 [ControllerStateHub] 共享同一 flow：
@@ -290,6 +303,7 @@ class ControllerService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        createVolumeKeyMediaSession()
         // 日志批量发布节拍（独立于 UiState）：密集日志最多约 4 次/s 推给诊断 UI。
         logFlushJob = scope.launch {
             while (isActive) {
@@ -305,6 +319,102 @@ class ControllerService : Service() {
         restoreMappingState()
         // 急停锁存跨进程恢复：进程被杀后重新拉起时，绝不能把锁存当成“已复位”
         restoreEstopLatch()
+    }
+
+    /**
+     * Receives remote-volume adjustments without pretending to play audio.
+     * OEM routing and ADJUST_SAME-on-release behavior remain device-dependent.
+     */
+    private fun createVolumeKeyMediaSession() {
+        val provider = object : VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE, 1, 0) {
+            override fun onAdjustVolume(direction: Int) {
+                handleVolumeKeyAdjustment(direction)
+            }
+        }
+        volumeKeyMediaSession = runCatching {
+            MediaSession(this, "MotionController-VolumeKey-EStop").apply {
+                setPlaybackToRemote(provider)
+            }
+        }.onFailure {
+            log("volume-key MediaSession creation failed: ${it.javaClass.simpleName}: ${it.message}")
+        }.getOrNull()
+    }
+
+    private fun setVolumeKeySessionActive(active: Boolean) {
+        val session = volumeKeyMediaSession
+        if (active) {
+            if (session == null) {
+                log("volume-key session unavailable; lock-screen key shortcut is not registered")
+                _uiState.update { it.copy(volumeKeyStopActive = false, volumeKeyFirstPressPending = false) }
+                return
+            }
+            if (!volumeKeySessionActive) {
+                volumeKeyPolicy.reset()
+                runCatching { session.setActive(true) }
+                    .onSuccess { volumeKeySessionActive = true }
+                    .onFailure { log("volume-key session activation failed: ${it.message}") }
+            }
+        } else {
+            volumeKeyResetJob?.cancel()
+            volumeKeyResetJob = null
+            volumeKeyPolicy.reset()
+            if (volumeKeySessionActive) runCatching { session?.setActive(false) }
+            volumeKeySessionActive = false
+        }
+        _uiState.update {
+            it.copy(
+                volumeKeyStopActive = volumeKeySessionActive,
+                volumeKeyFirstPressPending = false,
+            )
+        }
+    }
+
+    private fun handleVolumeKeyAdjustment(direction: Int) {
+        val state = _uiState.value
+        if (!volumeKeySessionActive || !state.armed || state.emergencyStopped) return
+
+        val signal = when (direction) {
+            AudioManager.ADJUST_RAISE -> VolumeKeySignal.RAISE
+            AudioManager.ADJUST_LOWER -> VolumeKeySignal.LOWER
+            AudioManager.ADJUST_SAME -> VolumeKeySignal.RELEASE
+            else -> return
+        }
+        val decision = volumeKeyPolicy.onSignal(signal, SystemClock.elapsedRealtime())
+
+        if (signal == VolumeKeySignal.RAISE) {
+            volumeKeyResetJob?.cancel()
+            volumeKeyResetJob = scope.launch {
+                delay(VOLUME_KEY_RESET_DELAY_MS)
+                if (volumeKeyPolicy.expire(SystemClock.elapsedRealtime())) {
+                    _uiState.update { it.copy(volumeKeyFirstPressPending = false) }
+                }
+            }
+        }
+
+        when (decision) {
+            VolumeKeyDecision.FIRST_PRESS -> {
+                _uiState.update { it.copy(volumeKeyFirstPressPending = true) }
+                vibrateVolumeKeyFeedback(doublePulse = false)
+                log("volume-key E-STOP: first VOLUME_UP received; waiting for release + second press")
+            }
+            VolumeKeyDecision.TRIGGER_ESTOP -> {
+                volumeKeyResetJob?.cancel()
+                log("volume-key E-STOP: double VOLUME_UP received")
+                emergencyStop()
+                vibrateVolumeKeyFeedback(doublePulse = true)
+            }
+            VolumeKeyDecision.CANCELLED -> {
+                _uiState.update { it.copy(volumeKeyFirstPressPending = false) }
+            }
+            VolumeKeyDecision.RELEASED, VolumeKeyDecision.IGNORED -> Unit
+        }
+    }
+
+    private fun vibrateVolumeKeyFeedback(doublePulse: Boolean) {
+        val vibrator = getSystemService(Vibrator::class.java) ?: return
+        if (!vibrator.hasVibrator()) return
+        val timings = if (doublePulse) longArrayOf(0L, 70L, 65L, 70L) else longArrayOf(0L, 28L)
+        runCatching { vibrator.vibrate(VibrationEffect.createWaveform(timings, -1)) }
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -365,6 +475,13 @@ class ControllerService : Service() {
     }
 
     override fun onDestroy() {
+        if (_uiState.value.armed) {
+            log("service destroy while ARMED → best-effort E-STOP before relay teardown")
+            emergencyStop()
+        }
+        setVolumeKeySessionActive(false)
+        volumeKeyMediaSession?.release()
+        volumeKeyMediaSession = null
         destroyed = true
         log("service destroy")
         // 同步收尾（不调用任何 Main dispatcher：引擎线程/IO 都不依赖主线程，避免死锁）：
@@ -424,6 +541,10 @@ class ControllerService : Service() {
      */
     fun stopEngine() {
         if (destroyed) return
+        if (_uiState.value.armed) {
+            log("engine stop requested while ARMED → E-STOP latch first")
+            emergencyStop()
+        }
         // 即使引擎已停止/启动失败重试路径也要先 flush 配置（早退分支不能丢 pending 值）。
         if (desiredEngine == null && activeEngine == null) {
             flushMappingPersistence()
@@ -441,6 +562,10 @@ class ControllerService : Service() {
 
     /** 开始控制（arming）。会先把映射归零并重置看门狗基线，等待下一个 tick 才可能下发。 */
     fun arm() {
+        if (!SafetyManualAcknowledgement.isAccepted(this)) {
+            log("arm rejected: first-use safety manual has not been acknowledged")
+            return
+        }
         if (rejectWhenEstopLatched("arm")) return
         if (_uiState.value.estopResetInProgress) {
             log("arm rejected: E-STOP reset in progress")
@@ -452,6 +577,7 @@ class ControllerService : Service() {
             log("arm rejected: link not ready")
             return
         }
+        link.setControlLeaseActive(true)
         synchronized(mapperLock) {
             mapper.forceZero()
             // 波形会话随 START 重新计时/相位（持续时间到期锁定也随之解除）
@@ -473,8 +599,9 @@ class ControllerService : Service() {
                 estopDeviceStopUnverified = false,
             )
         }
+        setVolumeKeySessionActive(true)
         scheduleTransitionEnd(ControlTransition.STARTING)
-        log("ARMED")
+        log("ARMED · V4 control lease active · volume-key session requested")
         refreshNotification(force = true)
     }
 
@@ -484,8 +611,10 @@ class ControllerService : Service() {
             flushMappingPersistence()
             return
         }
-        synchronized(mapperLock) { mapper.reset(); waveEngine.endSession() }
+        setVolumeKeySessionActive(false)
         val link = activeEngine?.link
+        runCatching { link?.setControlLeaseActive(false) }
+        synchronized(mapperLock) { mapper.reset(); waveEngine.endSession() }
         runCatching {
             link?.setTargetIntensity(0, 0)
             link?.setTargetIntensity(1, 0)
@@ -518,6 +647,8 @@ class ControllerService : Service() {
 
     /** 急停：立即归零 + 清任务 + 锁存；需显式 [requestEmergencyReset] 才能恢复。 */
     fun emergencyStop() {
+        setVolumeKeySessionActive(false)
+        runCatching { activeEngine?.link?.setControlLeaseActive(false) }
         if (rejectDuplicateCommand("estop")) {
             // 重复急停不重发命令，但把此前 pending 配置落盘；安全性不受影响。
             flushMappingPersistence()
@@ -1259,6 +1390,19 @@ class ControllerService : Service() {
 
     private fun onLinkState(engine: Engine, linkState: DglabState) {
         if (!isActiveEngine(engine)) return
+        val current = _uiState.value
+        val activeDeviceConnected = linkState.devices.any {
+            it.slotId == linkState.activeSlotId && it.connected
+        }
+        if (current.armed && (
+                !linkState.appConnected ||
+                    !activeDeviceConnected ||
+                    linkState.emergencyStopped
+                )
+        ) {
+            log("control link lost / device unavailable while ARMED → E-STOP latch")
+            emergencyStop()
+        }
         // APP 掉线 → 立即停止下发并归零
         val connected = linkState.appConnected
         val clientIds = linkState.appClientIds
@@ -1345,57 +1489,21 @@ class ControllerService : Service() {
             if (!st.armed || st.emergencyStopped) continue
             val link = engine.link ?: continue
 
-            val age = predictionAge(now)
-            if (age > PREDICTION_STALE_MS) {
-                // 死手看门狗：armed 但超过 3s 没有新推理（例如息屏后传感器暂停）→
-                // 映射重置、目标/当前归零、recognitionPaused=true；不自动 re-arm。
-                // 波形会话**不**结束（duration 是 START 会话的墙钟时长，审计 S1）：
-                // 暂停期间输出强制 0、显示为未调制；恢复后同一会话继续，到期自动关闭语义不变。
-                synchronized(mapperLock) { mapper.reset() }
-                val waveRemainNow = synchronized(mapperLock) { waveEngine.remainingSec(now) }
-                if (!_uiState.value.recognitionPaused) {
-                    _uiState.update {
-                        it.copy(
-                            recognitionPaused = true,
-                            restOverrideActive = false,
-                            stableClass = -1,
-                            effectiveClass = -1,
-                            manualClass = null,
-                            smoothedProbs = List(MotionClass.entries.size) { 0f },
-                            targetIntensity = 0,
-                            currentIntensity = 0,
-                            predictionAgeMs = age,
-                            waveActive = false,
-                            waveGain = 1f,
-                            waveRemainingSec = waveRemainNow,
-                        )
-                    }
-                    log("watchdog: no prediction ${age}ms while armed → mapper reset, output forced 0 (paused)")
-                    lastStaleLogAtMs = now
-                    refreshNotification(force = true)
-                } else if (now - lastStaleLogAtMs >= STALE_LOG_INTERVAL_MS) {
-                    lastStaleLogAtMs = now
-                    _uiState.update {
-                        it.copy(
-                            targetIntensity = 0,
-                            currentIntensity = 0,
-                            predictionAgeMs = age,
-                            waveActive = false,
-                            waveGain = 1f,
-                            waveRemainingSec = waveRemainNow,
-                        )
-                    }
-                    log("watchdog: still paused (no prediction ${age}ms)")
-                }
-                // 即使 mapper 归零，也显式把链路目标压到 0（防实现侧残留）
-                runCatching {
-                    link.setTargetIntensity(0, 0)
-                    link.setTargetIntensity(1, 0)
-                }
+            if (!link.controlAvailable()) {
+                log("watchdog: control link unavailable while ARMED → E-STOP latch")
+                emergencyStop()
                 continue
             }
+            // The V4 relay ticker enforces this deadline independently of the service control coroutine.
+            link.renewControlLease()
 
-            if (!link.controlAvailable()) continue
+            val age = predictionAge(now)
+            if (age > PREDICTION_STALE_MS) {
+                // Stale motion input is a latched stop, not a temporary pause that can resume on a late frame.
+                log("watchdog: prediction stale ${age}ms while ARMED → E-STOP latch")
+                emergencyStop()
+                continue
+            }
 
             // 映射输出 → 本地波形（强度包络）调制 → 链路目标。
             // 包络只向下调制、不放大；上限不可破（base 已过 safetyMax/slew，链路层 MAX_STEP 再限速），
