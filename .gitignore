@@ -26,3 +26,11 @@ __pycache__/
 AGENTS.md
 # 实机测试截图含个人锁屏/通知画面，仅本地保留，不随仓库发布
 /docs/screenshots/phase7-real-2026-12-26/
+# 不随仓库上传：本地文档/截图、IDE 配置、协议参考服务器、模型副本、签名产物与非构建必需脚本
+/docs/
+/.idea/
+/dglab-websocket-server/
+/motion_encoder.onnx
+/app/release/
+/tools/*.py
+!/tools/verify_apk.py
