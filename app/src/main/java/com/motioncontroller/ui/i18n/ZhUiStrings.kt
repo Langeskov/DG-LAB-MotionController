@@ -10,8 +10,8 @@ package com.motioncontroller.ui.i18n
 object ZhUiStrings : UiStrings {
 
     // ───────────────────────── 通用 / 导航 ─────────────────────────
-    override val appName = "运动控制器"
-    override val brandSubtitle = "POLAR CONTROL SYSTEM"
+    override val appName = "Flux"
+    override val brandSubtitle = "DG-LAB MOTION COMPANION"
     override val navBack = "返回"
     override val cancel = "取消"
     override val reset = "复位"
@@ -28,8 +28,8 @@ object ZhUiStrings : UiStrings {
     override val toastNothingToCopy = "没有可复制的内容"
     override val toastReturnToAutoRejected = "暂时不能归还自动：识别数据过期或不可用"
     override val copyLabelAddress = "DG-LAB V4 连接地址"
-    override val shareSubjectLogs = "MotionController 日志"
-    override val shareSubjectDiagnostics = "MotionController 诊断报告"
+    override val shareSubjectLogs = "Flux 日志"
+    override val shareSubjectDiagnostics = "Flux 诊断报告"
     override val shareChooserDiagnostics = "导出诊断"
 
     // ───────────────────────── 三状态页面 ─────────────────────────
@@ -266,6 +266,11 @@ object ZhUiStrings : UiStrings {
     override val emergencyResetRetry = "重试复位"
     override val emergencyResetProgressNote = "所有检查通过后才会解除急停。"
     override val emergencyCannotLeave = "复位完成前，急停页面会保持显示。"
+    override val emergencyOverrideContentDescription = "手动解除急停"
+    override val emergencyOverrideTitle = "手动解除急停？"
+    override val emergencyOverrideBody =
+        "仅在确认设备已经停止时使用。此操作会跳过 APP 回执与系统自检，直接清除本机急停锁存；控制不会自动启动。"
+    override val emergencyOverrideConfirm = "强制解除"
     override val emergencyReissueStop = "重新下发停止命令"
     override val emergencyRetryRelay = "重试中继"
     override val emergencyNoDeviceAck = "无 BLE 回执"
@@ -283,6 +288,7 @@ object ZhUiStrings : UiStrings {
     override val recoveryPassCount = "{0} / {1} 项通过"
     override val recoverySessionNote = "检查当前连接，不会重启服务或重新配对。"
     override val recoveryCheckingTag = "检查中"
+    override val recoveryItemChecking = "检查中"
     override val resetCheckService = "本地服务"
     override val resetCheckRelay = "V4 中继"
     override val resetCheckAppLink = "APP 连接"
@@ -623,7 +629,7 @@ object ZhUiStrings : UiStrings {
     override val volumeKeyStopFirstPress = "已收到第一次按键 · 松开后再按一次"
     override val volumeKeyStopInstruction = "短按音量上键两次触发急停；音量下键取消。"
     override val volumeKeyStopCaveat = "系统可能显示媒体控制卡片；部分机型不会转发音量键。"
-    override val volumeKeyMediaTitle = "运动控制器"
+    override val volumeKeyMediaTitle = "Flux"
     override val volumeKeyMediaArtist = "音量键急停 · 无音频"
 
     // ───────────────────────── HyperOS 后台保活 / 连接稳定性 ─────────────────────────

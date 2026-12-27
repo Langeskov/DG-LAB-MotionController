@@ -28,6 +28,7 @@
   - release 未签名 `app-release-unsigned.apk`：`37,882,839 B`，SHA-256 `15556db1cdbbc42477cd9c58842880747ec6c04133e53dab50c0fc20de572177`
   - 实机测试副本 `build/perf/v1.10.2-release-arm64-test-signed.apk`（debug keystore 测试签名，非生产签名）：`37,897,574 B`，SHA-256 `2342bf202be0c255e1de820bc44c7820226539ca9bca63c784993472855a3d70`
 - 说明：release 体积较 1.8.1 增加约 270KB，来自各密度透明前景 PNG 与高质量 legacy 图标；无新依赖/无原生库变化。
+- 后续 Flux 品牌/急停恢复构建沿用同一套图标并更新了产物；最新哈希以 README「构建与校验」与 [flux-branding-estop-recovery-2026-12-27.md](flux-branding-estop-recovery-2026-12-27.md) 为准。
 
 ## 真机验证（Redmi K90 PM / HyperOS OS4.0 / Android 17 / arm64）
 

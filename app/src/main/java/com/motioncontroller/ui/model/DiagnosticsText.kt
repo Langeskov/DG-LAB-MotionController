@@ -25,7 +25,8 @@ object DiagnosticsText {
         val link = state.link
         val pipeline = state.pipeline
         return buildString {
-            appendLine("MOTION CONTROLLER — DIAGNOSTIC REPORT")
+            appendLine("FLUX — DG-LAB MOTION COMPANION")
+            appendLine("DIAGNOSTIC REPORT")
             appendLine("generated : $time")
             appendLine("version   : $appVersion")
             appendLine()

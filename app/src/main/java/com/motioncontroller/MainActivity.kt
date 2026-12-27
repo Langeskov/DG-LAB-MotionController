@@ -28,8 +28,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -72,6 +75,7 @@ import com.motioncontroller.ui.model.LockScreenReadiness
 import com.motioncontroller.ui.model.LockScreenReadinessInput
 import com.motioncontroller.ui.model.LockScreenReadinessModel
 import com.motioncontroller.ui.model.RecoveryModel
+import com.motioncontroller.ui.model.RecoveryRevealModel
 import com.motioncontroller.ui.operation.OperationScreen
 import com.motioncontroller.ui.preflight.PreflightScreen
 import com.motioncontroller.ui.theme.McColors
@@ -82,9 +86,12 @@ import kotlinx.coroutines.launch
 
 private const val SYSTEM_BAR_TRANSITION_MS = 420
 private const val ESTOP_RELEASED_HOLD_MS = 620L
-private const val RECOVERY_CHECK_MIN_DISPLAY_MS = 1_000
+private const val RECOVERY_CHECK_MIN_DISPLAY_MS = 1_000L
 private const val RECOVERY_CHECK_TIMEOUT_MS = 3_200
 private const val RECOVERY_RESTORED_HOLD_MS = 1_200L
+/** 恢复检查项依次变绿的节奏；最后再停留一小段，让全部绿色可被看清。 */
+private const val RECOVERY_ITEM_REVEAL_MS = 130L
+private const val RECOVERY_REVEAL_SETTLE_MS = 220L
 
 /**
  * 应用外壳：只负责
@@ -97,6 +104,9 @@ private const val RECOVERY_RESTORED_HOLD_MS = 1_200L
 class MainActivity : ComponentActivity() {
 
     private enum class Screen { PREFLIGHT, OPERATION, ENGINEERING, EMERGENCY }
+
+    /** AnimatedContent 的页面目标快照：携带恢复阶段，退出中的旧内容不会因当前标志变化而换成另一页。 */
+    private data class ScreenTarget(val screen: Screen, val recovery: EstopRecoveryPhase)
 
     /**
      * OPERATION 面板的稳定回调集合（Stage 6.3）：在组合中 `remember` 一次，
@@ -211,7 +221,7 @@ private var appVersion: String = "1.10.2"
                     OperationActions(
                         onArm = { service?.arm() },
                         onDisarm = { service?.disarm() },
-                        onEmergencyStop = { service?.emergencyStop() },
+                        onEmergencyStop = { service?.emergencyStopFromButton() },
                         onTakeManualControl = { index -> service?.overrideMotionClass(index) },
                         onSelectManualClass = { index -> service?.overrideMotionClass(index) },
                         onReturnToAuto = {
@@ -234,6 +244,8 @@ private var appVersion: String = "1.10.2"
                 val recoveryPhase = EstopRecoveryPhase.entries[
                     recoveryOrdinal.coerceIn(0, EstopRecoveryPhase.entries.lastIndex)
                 ]
+                // 恢复检查逐项揭示进度（纯视觉）；真实 PASS 项按节奏变绿，非 PASS 立即显示。
+                var recoveryRevealedCount by remember { mutableIntStateOf(0) }
                 // 仅在本进程内记录“曾经锁存”，区分「刚复位成功」与「进程重建时本来就未锁存」。
                 var estopWasLatched by remember { mutableStateOf(false) }
                 val currentUiState by rememberUpdatedState(uiState)
@@ -242,7 +254,6 @@ private var appVersion: String = "1.10.2"
                 val showEmergency = uiState.emergencyStopped ||
                     recoveryPhase == EstopRecoveryPhase.RELEASED
                 val showRecoveryCheck = recoveryPhase == EstopRecoveryPhase.CHECKING
-                val showRestoredBanner = recoveryPhase == EstopRecoveryPhase.RESTORED
 
                 // 进程重建时 saved screen 可能仍是 EMERGENCY，但锁存已经清除：
                 // 不允许渲染“假急停页”，由下面的恢复检查决定 OPERATION / PRE-FLIGHT。
@@ -259,6 +270,7 @@ private var appVersion: String = "1.10.2"
                     showEmergency || showRecoveryCheck -> Screen.EMERGENCY
                     else -> effectiveScreen
                 }
+                val renderTarget = ScreenTarget(renderScreen, recoveryPhase)
 
                 // 系统栏背景与页面根背景使用同一个动画色值：
                 //  NORMAL → #203348；EMERGENCY / RESETTING / E-STOP RELEASED → EmergencyBlack；
@@ -288,6 +300,7 @@ private var appVersion: String = "1.10.2"
                     if (uiState.emergencyStopped) {
                         estopWasLatched = true
                         recoveryOrdinal = EstopRecoveryPhase.NONE.ordinal
+                        recoveryRevealedCount = 0
                         if (screenOrdinal != Screen.EMERGENCY.ordinal) {
                             screenOrdinal = Screen.EMERGENCY.ordinal
                         }
@@ -302,6 +315,7 @@ private var appVersion: String = "1.10.2"
                     if (recoveryPhase != EstopRecoveryPhase.NONE) return@LaunchedEffect
 
                     estopWasLatched = false
+                    recoveryRevealedCount = 0
 
                     // Stage 1: E-STOP RELEASED —— 520ms 边框收缩 + 620ms 可读停留；
                     // reduceMotion 只令边框静态收起，不会跳过这条确认信息。
@@ -315,19 +329,37 @@ private var appVersion: String = "1.10.2"
                     // Stage 2: RECOVERY CHECK —— 边框已完全退出后才切换 POLAR BLUE；
                     // 只读取现有 UiState（不重启服务/Relay、不重新握手），最多等待 3.2s 让状态稳定。
                     recoveryOrdinal = EstopRecoveryPhase.CHECKING.ordinal
+                    val revealIntervalMs = if (reduceMotion) 0L else RECOVERY_ITEM_REVEAL_MS
+                    val initialVisibleCount = RecoveryModel.derive(currentUiState, serviceBound, strings)
+                        .checks.count { it.id != "estop_recovery" }
+                    val revealTotalMs = initialVisibleCount * revealIntervalMs
+                    val minDisplayMs = if (reduceMotion) {
+                        RECOVERY_CHECK_MIN_DISPLAY_MS
+                    } else {
+                        maxOf(RECOVERY_CHECK_MIN_DISPLAY_MS, revealTotalMs + RECOVERY_REVEAL_SETTLE_MS)
+                    }
+                    recoveryRevealedCount = RecoveryRevealModel.revealCountAt(0L, revealIntervalMs, initialVisibleCount)
                     var waitedMs = 0
                     var canRestore = false
                     while (waitedMs < RECOVERY_CHECK_TIMEOUT_MS) {
                         delay(100)
                         waitedMs += 100
                         val snapshot = RecoveryModel.derive(currentUiState, serviceBound, strings)
-                        if (snapshot.canRestore && waitedMs >= RECOVERY_CHECK_MIN_DISPLAY_MS) {
+                        val visibleCount = snapshot.checks.count { it.id != "estop_recovery" }
+                        recoveryRevealedCount = RecoveryRevealModel.revealCountAt(
+                            waitedMs.toLong(),
+                            revealIntervalMs,
+                            visibleCount,
+                        )
+                        if (snapshot.canRestore && waitedMs >= minDisplayMs) {
                             canRestore = true
+                            recoveryRevealedCount = visibleCount
                             break
                         }
                     }
                     if (currentUiState.emergencyStopped) {
                         recoveryOrdinal = EstopRecoveryPhase.NONE.ordinal
+                        recoveryRevealedCount = 0
                         return@LaunchedEffect
                     }
                     if (canRestore) {
@@ -336,9 +368,11 @@ private var appVersion: String = "1.10.2"
                         screenOrdinal = Screen.OPERATION.ordinal
                         delay(RECOVERY_RESTORED_HOLD_MS)
                         recoveryOrdinal = EstopRecoveryPhase.NONE.ordinal
+                        recoveryRevealedCount = 0
                     } else {
                         // 真实检查失败：回启动自检/连接恢复页，不伪造成 CONNECTED。
                         recoveryOrdinal = EstopRecoveryPhase.NONE.ordinal
+                        recoveryRevealedCount = 0
                         screenOrdinal = Screen.PREFLIGHT.ordinal
                     }
                 }
@@ -431,18 +465,35 @@ private var appVersion: String = "1.10.2"
                         .safeDrawingPadding(),
                 ) {
                     AnimatedContent(
-                        targetState = renderScreen,
+                        targetState = renderTarget,
                         modifier = Modifier.fillMaxSize(),
                         transitionSpec = {
                             if (
                                 reduceMotion ||
-                                initialState == Screen.EMERGENCY ||
-                                targetState == Screen.EMERGENCY
+                                initialState.screen == targetState.screen ||
+                                targetState.screen == Screen.EMERGENCY
                             ) {
                                 fadeIn(animationSpec = tween(durationMillis = 0)) togetherWith
                                     fadeOut(animationSpec = tween(durationMillis = 0))
+                            } else if (initialState.screen == Screen.EMERGENCY) {
+                                // 从急停恢复检查回到正常控制：柔和上浮 + 淡入 + 轻微放大，
+                                // 区别于普通导航的水平滑动；进入急停仍是零时长（上方分支）。
+                                (fadeIn(animationSpec = tween(durationMillis = 420)) +
+                                    slideInVertically(
+                                        animationSpec = tween(durationMillis = 480),
+                                        initialOffsetY = { height -> height / 20 },
+                                    ) +
+                                    scaleIn(
+                                        animationSpec = tween(durationMillis = 480),
+                                        initialScale = 0.97f,
+                                    )) togetherWith
+                                    (fadeOut(animationSpec = tween(durationMillis = 240)) +
+                                        slideOutVertically(
+                                            animationSpec = tween(durationMillis = 300),
+                                            targetOffsetY = { height -> -height / 40 },
+                                        ))
                             } else {
-                                val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                                val direction = if (targetState.screen.ordinal > initialState.screen.ordinal) 1 else -1
                                 (fadeIn(animationSpec = tween(durationMillis = 180)) +
                                     slideInHorizontally(
                                         animationSpec = tween(durationMillis = 210),
@@ -457,27 +508,35 @@ private var appVersion: String = "1.10.2"
                         },
                         label = "main-screen-transition",
                     ) { targetScreen ->
-                        when (targetScreen) {
+                        when (targetScreen.screen) {
                             Screen.EMERGENCY -> {
-                                when {
-                                    showEmergency -> EmergencyScreen(
+                                when (targetScreen.recovery) {
+                                    EstopRecoveryPhase.RELEASED -> EmergencyScreen(
                                         state = uiState,
                                         onRequestReset = { service?.requestEmergencyReset() },
                                         onReissueStop = { service?.emergencyStop() },
                                         onRetryRelay = { restartEngine(uiState.bindHost, uiState.port) },
-                                        released = recoveryPhase == EstopRecoveryPhase.RELEASED,
+                                        onManualOverride = { service?.manualOverrideEmergencyStop() },
+                                        released = true,
                                         backgroundColor = systemBarSurface,
                                     )
-                                    showRecoveryCheck -> RecoveryScreen(
+                                    EstopRecoveryPhase.CHECKING -> RecoveryScreen(
                                         state = uiState,
                                         serviceBound = serviceBound,
                                         backgroundColor = systemBarSurface,
+                                        // 正在检查的页面按节奏逐项变绿；退出中的旧检查页显示全部真实状态。
+                                        revealedCount = if (targetScreen == renderTarget) {
+                                            recoveryRevealedCount
+                                        } else {
+                                            Int.MAX_VALUE
+                                        },
                                     )
                                     else -> EmergencyScreen(
                                         state = uiState,
                                         onRequestReset = { service?.requestEmergencyReset() },
                                         onReissueStop = { service?.emergencyStop() },
                                         onRetryRelay = { restartEngine(uiState.bindHost, uiState.port) },
+                                        onManualOverride = { service?.manualOverrideEmergencyStop() },
                                         backgroundColor = systemBarSurface,
                                     )
                                 }
@@ -499,7 +558,7 @@ private var appVersion: String = "1.10.2"
                             )
                             Screen.OPERATION -> OperationScreen(
                                 state = uiState,
-                                recoveryBanner = showRestoredBanner,
+                                recoveryBanner = targetScreen.recovery == EstopRecoveryPhase.RESTORED,
                                 onArm = operationActions.onArm,
                                 onDisarm = operationActions.onDisarm,
                                 onEmergencyStop = operationActions.onEmergencyStop,

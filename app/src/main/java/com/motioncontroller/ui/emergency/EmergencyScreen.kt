@@ -34,6 +34,7 @@ import com.motioncontroller.service.EstopResetCheckStatus
 import com.motioncontroller.service.EstopResetPhase
 import com.motioncontroller.service.UiState
 import com.motioncontroller.ui.components.DataText
+import com.motioncontroller.ui.components.GearButton
 import com.motioncontroller.ui.components.McConfirmDialog
 import com.motioncontroller.ui.components.McPanel
 import com.motioncontroller.ui.components.McTag
@@ -79,11 +80,14 @@ fun EmergencyScreen(
     onRequestReset: () -> Unit,
     onReissueStop: () -> Unit,
     onRetryRelay: () -> Unit,
+    /** 齿轮入口：用户确认后手动清除本机急停锁存（跳过 APP 回执与自检，不自动启动控制）。 */
+    onManualOverride: () -> Unit = {},
     released: Boolean = false,
     backgroundColor: Color = McColors.EmergencyBlack,
 ) {
     val strings = rememberUiStrings()
     val reduceMotion = rememberReduceMotion()
+    var showOverrideDialog by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(backgroundColor)) {
         // Border 的调用点保持稳定：从正常锁存 → released 时复用同一个组合，
@@ -102,12 +106,29 @@ fun EmergencyScreen(
                     onRequestReset = onRequestReset,
                     onReissueStop = onReissueStop,
                     onRetryRelay = onRetryRelay,
+                    onOpenManualOverride = { showOverrideDialog = true },
                 )
             }
         }
         if (released) {
             // 独立于 Border 的稳定层：边框收缩不会改变这段内容的布局坐标。
             EstopReleasedOverlay()
+        }
+        if (showOverrideDialog && !released) {
+            McConfirmDialog(
+                title = strings.emergencyOverrideTitle,
+                body = strings.emergencyOverrideBody,
+                confirmLabel = strings.emergencyOverrideConfirm,
+                onConfirm = {
+                    showOverrideDialog = false
+                    onManualOverride()
+                },
+                onDismiss = { showOverrideDialog = false },
+                dismissLabel = strings.cancel,
+                danger = true,
+                containerColor = McColors.EmergencyPanel,
+                confirmColor = McColors.EmergencyBrightRed,
+            )
         }
     }
 }
@@ -119,6 +140,7 @@ private fun NormalEmergencyContent(
     onRequestReset: () -> Unit,
     onReissueStop: () -> Unit,
     onRetryRelay: () -> Unit,
+    onOpenManualOverride: () -> Unit,
 ) {
     val strings = rememberUiStrings()
     Column(
@@ -126,7 +148,15 @@ private fun NormalEmergencyContent(
             .fillMaxSize()
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
-        HeadlineRow(state)
+        HeadlineRow(
+            state = state,
+            onOpenManualOverride = onOpenManualOverride,
+            // 复位流程进行中（REQUESTED / RESETTING / SELF_CHECK）暂不允许手动覆盖，避免与复位竞态；
+            // 复位失败或普通锁存状态可用。
+            overrideEnabled = state.estopResetPhase != EstopResetPhase.REQUESTED &&
+                state.estopResetPhase != EstopResetPhase.RESETTING &&
+                state.estopResetPhase != EstopResetPhase.SELF_CHECK,
+        )
         Spacer(Modifier.height(6.dp))
         Column(
             modifier = Modifier
@@ -199,7 +229,11 @@ private fun EstopReleasedOverlay() {
 // ───────────────────────────── 顶部标题行 ─────────────────────────────
 
 @Composable
-private fun HeadlineRow(state: UiState) {
+private fun HeadlineRow(
+    state: UiState,
+    onOpenManualOverride: () -> Unit,
+    overrideEnabled: Boolean,
+) {
     val strings = rememberUiStrings()
     Row(
         modifier = Modifier.fillMaxWidth().height(40.dp),
@@ -218,6 +252,17 @@ private fun HeadlineRow(state: UiState) {
         EmergencyLinkLamp("APP", state.appConnected)
         Spacer(Modifier.width(10.dp))
         EmergencyLinkLamp("DEV", state.deviceReady)
+        Spacer(Modifier.width(6.dp))
+        GearButton(
+            onClick = onOpenManualOverride,
+            enabled = overrideEnabled,
+            contentDescription = strings.emergencyOverrideContentDescription,
+            // 急停页专用：黑底 + 红色描边/红色齿轮，与红黑紧急模式一致；普通页面保持默认 POLAR 样式。
+            containerColor = McColors.EmergencyBlack,
+            borderColor = McColors.EmergencyRed,
+            contentColor = McColors.EmergencyBrightRed,
+            disabledContentColor = McColors.EmergencyRedDim,
+        )
     }
 }
 

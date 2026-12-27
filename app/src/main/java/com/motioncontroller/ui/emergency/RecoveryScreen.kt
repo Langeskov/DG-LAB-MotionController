@@ -1,5 +1,11 @@
 package com.motioncontroller.ui.emergency
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,16 +25,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.motioncontroller.service.UiState
-import com.motioncontroller.ui.components.CheckRow
 import com.motioncontroller.ui.components.McPanel
 import com.motioncontroller.ui.components.McTag
 import com.motioncontroller.ui.components.SectionLabel
+import com.motioncontroller.ui.components.StatusLamp
 import com.motioncontroller.ui.components.WarningBanner
 import com.motioncontroller.ui.components.checkStatusColor
+import com.motioncontroller.ui.components.rememberReduceMotion
 import com.motioncontroller.ui.i18n.fmt
 import com.motioncontroller.ui.i18n.rememberUiStrings
+import com.motioncontroller.ui.i18n.uiCase
 import com.motioncontroller.ui.model.CheckStatus
+import com.motioncontroller.ui.model.PreflightCheck
 import com.motioncontroller.ui.model.RecoveryModel
+import com.motioncontroller.ui.model.RecoveryRevealModel
 import com.motioncontroller.ui.theme.McColors
 import com.motioncontroller.ui.theme.McType
 import com.motioncontroller.ui.theme.cjkTuned
@@ -45,12 +55,16 @@ fun RecoveryScreen(
     state: UiState,
     serviceBound: Boolean,
     backgroundColor: Color,
+    /** 已经轮到显示为绿色的检查项数；非 PASS 项不受此限制，始终显示真实状态。 */
+    revealedCount: Int = Int.MAX_VALUE,
 ) {
     val strings = rememberUiStrings()
+    val reduceMotion = rememberReduceMotion()
     val snapshot = RecoveryModel.derive(state, serviceBound, strings)
     val warning = snapshot.checks.firstOrNull { it.id == "estop_recovery" }
     val checks = snapshot.checks.filter { it.id != "estop_recovery" }
-    val passed = checks.count { it.status == CheckStatus.PASS }
+    val passed = RecoveryRevealModel.displayedPassCount(checks, revealedCount)
+    val allPassesShown = passed == checks.count { it.status == CheckStatus.PASS }
 
     Box(Modifier.fillMaxSize().background(backgroundColor)) {
         Column(
@@ -67,7 +81,7 @@ fun RecoveryScreen(
                 Spacer(Modifier.weight(1f))
                 McTag(
                     fmt(strings.recoveryPassCount, passed, checks.size),
-                    if (snapshot.canRestore) McColors.Success else McColors.SteelBlue,
+                    if (snapshot.canRestore && allPassesShown) McColors.Success else McColors.SteelBlue,
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -103,12 +117,12 @@ fun RecoveryScreen(
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    checks.forEach { check ->
-                        CheckRow(
-                            label = check.label,
-                            statusText = strings.checkStatus(check.status),
-                            color = checkStatusColor(check.status),
-                            detail = check.detail,
+                    checks.forEachIndexed { index, check ->
+                        RecoveryCheckRow(
+                            index = index,
+                            check = check,
+                            revealedCount = revealedCount,
+                            reduceMotion = reduceMotion,
                         )
                     }
                 }
@@ -130,6 +144,62 @@ fun RecoveryScreen(
                     color = McColors.Warning,
                 )
             }
+        }
+    }
+}
+
+/**
+ * 恢复检查的一行：真实 PASS 项按顺序由「检查中」变为绿色（颜色 + 状态文字 + 明细依次过渡）；
+ * 非 PASS 项立即显示真实状态/颜色，不等待动画、不被隐藏。
+ */
+@Composable
+private fun RecoveryCheckRow(
+    index: Int,
+    check: PreflightCheck,
+    revealedCount: Int,
+    reduceMotion: Boolean,
+) {
+    val strings = rememberUiStrings()
+    val pending = RecoveryRevealModel.isPending(check.status, index, revealedCount)
+    val targetColor = if (pending) McColors.SteelBlue else checkStatusColor(check.status)
+    val color = animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 260),
+        label = "recovery-check-color-$index",
+    ).value
+    val statusText = if (pending) strings.recoveryItemChecking else strings.checkStatus(check.status)
+    val detail = if (pending) null else check.detail
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            StatusLamp(color = color, size = 8.dp)
+            Text(
+                check.label.uiCase(),
+                style = McType.label.cjkTuned(check.label),
+                color = McColors.TextSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            Crossfade(
+                targetState = statusText,
+                animationSpec = tween(durationMillis = if (reduceMotion) 0 else 200),
+                label = "recovery-check-status-$index",
+            ) { text ->
+                Text(text.uiCase(), style = McType.labelLarge.cjkTuned(text), color = color)
+            }
+        }
+        AnimatedVisibility(
+            visible = detail != null,
+            enter = fadeIn(tween(durationMillis = if (reduceMotion) 0 else 220)),
+            exit = fadeOut(tween(durationMillis = if (reduceMotion) 0 else 120)),
+        ) {
+            Text(
+                detail ?: "",
+                style = McType.caption,
+                color = McColors.TextDim,
+                modifier = Modifier.padding(start = 16.dp, top = 2.dp),
+            )
         }
     }
 }

@@ -220,12 +220,16 @@ fun GearButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentDescription: String? = null,
+    containerColor: Color = McColors.Surface,
+    borderColor: Color = McColors.BorderStrong,
+    contentColor: Color = McColors.TextPrimary,
+    disabledContentColor: Color = McColors.TextDim,
 ) {
     Box(
         modifier = modifier
             .size(40.dp)
-            .border(1.dp, McColors.BorderStrong, RoundedCornerShape(2.dp))
-            .background(McColors.Surface)
+            .border(1.dp, borderColor, RoundedCornerShape(2.dp))
+            .background(containerColor)
             .semantics(mergeDescendants = true) {
                 if (contentDescription != null) {
                     this.contentDescription = contentDescription
@@ -239,7 +243,7 @@ fun GearButton(
             modifier = Modifier.size(40.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
         ) {
-            Text("⚙", style = McType.dataLarge, color = if (enabled) McColors.TextPrimary else McColors.TextDim)
+            Text("⚙", style = McType.dataLarge, color = if (enabled) contentColor else disabledContentColor)
         }
     }
 }

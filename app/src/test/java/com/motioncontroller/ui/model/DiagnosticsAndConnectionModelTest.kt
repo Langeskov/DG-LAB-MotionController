@@ -66,7 +66,7 @@ class DiagnosticsAndConnectionModelTest {
             logs = listOf("line-1", "line-2"),
             nowMs = 1_700_000_000_000L,
         )
-        assertTrue(report.contains("MOTION CONTROLLER — DIAGNOSTIC REPORT"))
+        assertTrue(report.contains("FLUX — DG-LAB MOTION COMPANION\nDIAGNOSTIC REPORT"))
         assertTrue(report.contains("version   : 1.0-test"))
         assertTrue(report.contains("[LINK / DG-LAB V4]"))
         assertTrue(report.contains("[EMERGENCY STOP]"))

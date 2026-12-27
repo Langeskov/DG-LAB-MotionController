@@ -229,14 +229,14 @@ class QuickControlModelTest {
     fun `Tile 无障碍描述包含应用与当前状态`() {
         val snap = QuickControlModel.derive(runningState(), strings)
         assertEquals(
-            "MOTION CONTROLLER · RUNNING · OUTPUT CMD 7 · APP CONNECTED · DEVICE READY",
+            "Flux · RUNNING · OUTPUT CMD 7 · APP CONNECTED · DEVICE READY",
             QuickControlModel.tileContentDescription(snap, strings),
         )
         assertEquals("RUNNING · OUTPUT CMD 7", QuickControlModel.tileStateDescription(snap))
 
         val zhSnap = QuickControlModel.derive(runningState().copy(currentIntensity = 5), ZhUiStrings)
         assertEquals(
-            "运动控制器 · 控制运行中 · 输出指令 5 · APP 已连接 · 设备就绪",
+            "Flux · 控制运行中 · 输出指令 5 · APP 已连接 · 设备就绪",
             QuickControlModel.tileContentDescription(zhSnap, ZhUiStrings),
         )
         assertEquals("控制运行中 · 输出指令 5", QuickControlModel.tileStateDescription(zhSnap))

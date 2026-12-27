@@ -8,8 +8,8 @@ package com.motioncontroller.ui.i18n
 object EnUiStrings : UiStrings {
 
     // ───────────────────────── 通用 / 导航 ─────────────────────────
-    override val appName = "MOTION CONTROLLER"
-    override val brandSubtitle = "POLAR CONTROL SYSTEM"
+    override val appName = "Flux"
+    override val brandSubtitle = "DG-LAB MOTION COMPANION"
     override val navBack = "BACK"
     override val cancel = "CANCEL"
     override val reset = "RESET"
@@ -26,8 +26,8 @@ object EnUiStrings : UiStrings {
     override val toastNothingToCopy = "nothing to copy"
     override val toastReturnToAutoRejected = "Can't return to auto yet: recognition data is stale or unavailable."
     override val copyLabelAddress = "DG-LAB V4 address"
-    override val shareSubjectLogs = "MotionController logs"
-    override val shareSubjectDiagnostics = "MotionController diagnostic report"
+    override val shareSubjectLogs = "Flux logs"
+    override val shareSubjectDiagnostics = "Flux diagnostic report"
     override val shareChooserDiagnostics = "Export diagnostics"
 
     // ───────────────────────── 三状态页面 ─────────────────────────
@@ -269,6 +269,12 @@ object EnUiStrings : UiStrings {
     override val emergencyResetRetry = "retry reset"
     override val emergencyResetProgressNote = "The latch is released only after every check passes."
     override val emergencyCannotLeave = "This screen stays up until the reset is complete."
+    override val emergencyOverrideContentDescription = "Manual E-STOP override"
+    override val emergencyOverrideTitle = "CLEAR E-STOP MANUALLY?"
+    override val emergencyOverrideBody =
+        "Use only if you have confirmed the device has stopped. This skips the APP acknowledgement " +
+            "and self-check and clears the local E-STOP latch. Control will not start automatically."
+    override val emergencyOverrideConfirm = "CLEAR LATCH"
     override val emergencyReissueStop = "re-issue stop command"
     override val emergencyRetryRelay = "retry relay"
     override val emergencyNoDeviceAck = "no BLE acknowledgement"
@@ -287,6 +293,7 @@ object EnUiStrings : UiStrings {
     override val recoveryPassCount = "{0} / {1} PASSED"
     override val recoverySessionNote = "Checking the current connection; the service and pairing stay as they are."
     override val recoveryCheckingTag = "CHECKING"
+    override val recoveryItemChecking = "CHECKING"
     override val resetCheckService = "LOCAL SERVICE"
     override val resetCheckRelay = "V4 RELAY"
     override val resetCheckAppLink = "APP LINK"
@@ -658,7 +665,7 @@ object EnUiStrings : UiStrings {
     override val volumeKeyStopFirstPress = "FIRST PRESS RECEIVED · RELEASE, THEN PRESS AGAIN"
     override val volumeKeyStopInstruction = "Double-tap Volume Up to latch E-STOP; Volume Down cancels."
     override val volumeKeyStopCaveat = "SystemUI may show a media card; some phones don't forward volume keys."
-    override val volumeKeyMediaTitle = "Motion Controller"
+    override val volumeKeyMediaTitle = "Flux"
     override val volumeKeyMediaArtist = "Volume-key E-STOP · silent"
 
     // ───────────────────────── HyperOS background keep-alive / connection stability ─────────────────────────

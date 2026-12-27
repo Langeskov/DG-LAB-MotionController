@@ -292,6 +292,11 @@ interface UiStrings {
     val emergencyResetRetry: String
     val emergencyResetProgressNote: String
     val emergencyCannotLeave: String
+    /** 急停页右上角齿轮：跳过 APP 回执与自检，手动清除本机锁存（不会自动启动控制）。 */
+    val emergencyOverrideContentDescription: String
+    val emergencyOverrideTitle: String
+    val emergencyOverrideBody: String
+    val emergencyOverrideConfirm: String
     val emergencyReissueStop: String
     val emergencyRetryRelay: String
     val emergencyNoDeviceAck: String
@@ -313,6 +318,8 @@ interface UiStrings {
     val recoveryPassCount: String
     val recoverySessionNote: String
     val recoveryCheckingTag: String
+    /** 恢复检查逐项揭示时，尚未变绿的项先显示为检查中（真实 PASS 后才转绿）。 */
+    val recoveryItemChecking: String
 
     // 复位检查项（EstopResetCheckId → 文案）
     val resetCheckService: String

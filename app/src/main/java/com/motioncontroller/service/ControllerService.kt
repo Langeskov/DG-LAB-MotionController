@@ -444,14 +444,14 @@ class ControllerService : Service() {
         when (decision) {
             VolumeKeyDecision.FIRST_PRESS -> {
                 _uiState.update { it.copy(volumeKeyFirstPressPending = true) }
-                vibrateVolumeKeyFeedback(doublePulse = false)
+                vibrateEstopFeedback(doublePulse = false)
                 log("volume-key E-STOP: first VOLUME_UP received; waiting for release + second press")
             }
             VolumeKeyDecision.TRIGGER_ESTOP -> {
                 volumeKeyResetJob?.cancel()
                 log("volume-key E-STOP: double VOLUME_UP received")
                 emergencyStop()
-                vibrateVolumeKeyFeedback(doublePulse = true)
+                vibrateEstopFeedback(doublePulse = true)
             }
             VolumeKeyDecision.CANCELLED -> {
                 _uiState.update { it.copy(volumeKeyFirstPressPending = false) }
@@ -461,11 +461,11 @@ class ControllerService : Service() {
         }
     }
 
-    private fun vibrateVolumeKeyFeedback(doublePulse: Boolean) {
-        val vibrator = getSystemService(Vibrator::class.java) ?: return
-        if (!vibrator.hasVibrator()) return
+    private fun vibrateEstopFeedback(doublePulse: Boolean): Boolean {
+        val vibrator = getSystemService(Vibrator::class.java) ?: return false
+        if (!vibrator.hasVibrator()) return false
         val timings = if (doublePulse) longArrayOf(0L, 70L, 65L, 70L) else longArrayOf(0L, 28L)
-        runCatching { vibrator.vibrate(VibrationEffect.createWaveform(timings, -1)) }
+        return runCatching { vibrator.vibrate(VibrationEffect.createWaveform(timings, -1)) }.isSuccess
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
@@ -696,6 +696,88 @@ class ControllerService : Service() {
         refreshNotification(force = true)
         // 安全停止路径优先执行（上面已归零/清任务/锁存/通知）；随后再 flush 未持久化配置。
         flushMappingPersistence()
+    }
+
+    /**
+     * 屏幕急停按钮：先给两下连续短振动（70ms / 65ms 间隔 / 70ms），再走同一 [emergencyStop] 锁存链路。
+     * 音量键双击急停保留自己的按键反馈（第一次短振、第二次双振），不会在这里重复。
+     */
+    fun emergencyStopFromButton() {
+        val hapticSent = vibrateEstopFeedback(doublePulse = true)
+        log("estop button double-pulse haptic=${if (hapticSent) "sent" else "unavailable"}")
+        emergencyStop()
+    }
+
+    /**
+     * 急停页右上角齿轮 → 用户确认后的手动覆盖：强制清除本机急停锁存。
+     *
+     * 仅用于确认设备已停止、而常规复位无法继续（如 APP/中继离线）的场景：
+     *  - 跳过 APP 回执、链路检查与启动自检，直接清锁存；
+     *  - 仍先停控制租约、复位映射/包络，并 best-effort 重发 A/B 归零 + clear；
+     *  - 清除后保持 DISARMED、目标 0、绝不自动启动；设备停止状态仍为 UNVERIFIED；
+     *  - 复位流程进行中（REQUESTED/RESETTING/SELF_CHECK）拒绝覆盖，避免与异步复位竞态。
+     */
+    fun manualOverrideEmergencyStop(): Boolean {
+        if (destroyed) return false
+        synchronized(estopResetLock) {
+            if (!_uiState.value.emergencyStopped) {
+                log("manual estop override ignored: not latched")
+                return false
+            }
+            if (estopResetInFlight) {
+                log("manual estop override ignored: reset in progress")
+                return false
+            }
+            estopResetInFlight = true
+            estopResetToken++
+        }
+        try {
+            setVolumeKeySessionActive(false)
+            runCatching { activeEngine?.link?.setControlLeaseActive(false) }
+            synchronized(mapperLock) {
+                mapper.reset()
+                waveEngine.endSession()
+            }
+            val link = activeEngine?.link
+            // 手动覆盖：不等待回执/自检；链路可用时仍尽量把归零与 clear 再发一次。
+            runCatching { link?.emergencyStop() }
+            runCatching { link?.clearEmergencyStop() }
+            persistEstopLatch(false)
+            _uiState.update {
+                it.copy(
+                    armed = false,
+                    emergencyStopped = false,
+                    targetIntensity = 0,
+                    currentIntensity = 0,
+                    recognitionPaused = false,
+                    restOverrideActive = false,
+                    manualClass = null,
+                    effectiveClass = -1,
+                    controlTransition = ControlTransition.NONE,
+                    waveActive = false,
+                    waveGain = 1f,
+                    waveRemainingSec = 0,
+                    estopResetPhase = EstopResetPhase.NONE,
+                    estopResetChecks = emptyList(),
+                    estopResetFailure = null,
+                    estopResetCompletedAtMs = SystemClock.elapsedRealtime(),
+                    // 强制解除锁存不等于确认设备已停止：保持 UNVERIFIED。
+                    estopDeviceStopUnverified = true,
+                )
+            }
+            log(
+                "! E-STOP MANUAL OVERRIDE：用户强制解除锁存（跳过 APP 回执与自检；已重发归零/clear；" +
+                    "保持 DISARMED，不自动启动；DEVICE STOP 仍为 UNVERIFIED）",
+            )
+            refreshNotification(force = true)
+            flushMappingPersistence()
+            return true
+        } catch (t: Throwable) {
+            log("! E-STOP manual override failed: ${t.javaClass.simpleName}: ${t.message}")
+            return false
+        } finally {
+            synchronized(estopResetLock) { estopResetInFlight = false }
+        }
     }
 
     /** 急停：立即归零 + 清任务 + 锁存；需显式 [requestEmergencyReset] 才能恢复。 */
