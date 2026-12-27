@@ -17,7 +17,7 @@ Checks:
 Usage examples:
   python tools/verify_apk.py app/build/outputs/apk/debug/app-debug.apk \
       --aapt2 "$ANDROID_HOME/build-tools/37.0.0/aapt2.exe" \
-    --expect-version-name 1.8.1 --expect-version-code 261227
+    --expect-version-name 1.10.2 --expect-version-code 261227
   python tools/verify_apk.py build/perf/release-x86_64-signed-test.apk --allow-extra-abis
 """
 from __future__ import annotations
